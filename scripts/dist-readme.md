@@ -1,19 +1,19 @@
-# OA CLI v2.5.0 - Windows Distribution
+# OA CLI v2.7.0 - Windows Distribution
 
 ## Installation
 
-1. Download `oa-cli-v2.5.0-windows.zip`
+1. Download `oa-cli-v2.7.0-windows.zip`
 2. Extract the zip file
-3. Place `oa-cli-v2.4.0-windows.exe` in a directory in your PATH, or run it directly
+3. Place `oa.exe` in a directory in your PATH, or run it directly
 
 ## Usage
 
 ```bash
 # Show help
-oa-cli-v2.4.0-windows.exe --help
+oa.exe --help
 
 # Use the CLI (rename to 'oa.exe' for convenience)
-oa-cli-v2.4.0-windows.exe [command]
+oa.exe [command]
 ```
 
 ## System Requirements
@@ -25,7 +25,7 @@ oa-cli-v2.4.0-windows.exe [command]
 
 - **Size**: ~86MB (includes full Node.js runtime)
 - **Platform**: Windows x64
-- **Version**: 2.5.0
+- **Version**: 2.7.0
 
 ## Support
 

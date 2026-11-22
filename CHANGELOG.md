@@ -3,6 +3,17 @@
 Notable changes to the OA CLI are recorded here.
 
 
+## [2.7.0] - 2026-11-22
+
+### Added
+
+- Add resolved cURL generation for API specifications, with context values, service URLs, and prompted request inputs.
+- Add copyable context template variables in the web Context view.
+
+### Fixed
+
+- Accept UTF-8 BOM markers when reading JSON files, including API test specifications.
+
 ## [2.6.0] - 2026-10-25
 
 ### Added

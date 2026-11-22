@@ -2593,6 +2593,12 @@ body {
     max-height: 160px;
 }
 
+.detail-section .spec-curl-output {
+    max-height: 50vh;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
 .schema-actions {
     display: flex;
     justify-content: flex-end;
@@ -3999,6 +4005,11 @@ body {
 
 .config-pair:hover {
     background: var(--surface-soft);
+}
+
+.context-variable-copy {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .config-key {

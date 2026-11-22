@@ -37,6 +37,78 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         return match ? normalizeSpecPath(match[1]) : ''
     }
 
+    const buildSpecCurlCommand = async (source) => {
+        let spec
+        try {
+            spec = JSON.parse(String(source || '').replace(/^\uFEFF/, ''))
+        } catch {
+            throw new Error('Save or correct the specification JSON before copying cURL.')
+        }
+
+        const contextResponse = await fetch('/$context')
+        if (!contextResponse.ok) throw new Error('Unable to load the current context.')
+        const context = await contextResponse.json()
+        const promptedValues = new Map()
+        const getPath = (root, path) => path.split('.').reduce((value, key) => value?.[key], root)
+        const promptForValue = (expression) => {
+            if (promptedValues.has(expression)) return promptedValues.get(expression)
+            const isBody = expression === 'body'
+            const entered = window.prompt(`Enter ${expression}${isBody ? ' as JSON' : ''} for this cURL command:`)
+            if (entered == null) throw new Error('cURL copy cancelled.')
+            let value = entered
+            if (isBody) {
+                try { value = JSON.parse(entered) } catch { throw new Error('The request body must be valid JSON.') }
+            }
+            promptedValues.set(expression, value)
+            return value
+        }
+        const resolveExpression = (expression) => {
+            const key = expression.trim()
+            if (/^context\.[A-Za-z0-9_$.-]+$/.test(key)) {
+                const value = getPath(context, key.slice('context.'.length))
+                if (value == null || typeof value === 'object') throw new Error(`Context variable {{${key}}} has no scalar value.`)
+                return value
+            }
+            if (/^[A-Za-z_$][A-Za-z0-9_.$-]*$/.test(key)) return promptForValue(key)
+            throw new Error(`Unsupported template {{${key}}}. Resolve it in the spec before copying cURL.`)
+        }
+        const resolveString = (value) => String(value).replace(/\$\{([A-Za-z0-9_.-]+)\}|{{\s*([^{}]+?)\s*}}/g, (match, service, expression) => {
+            if (service) {
+                const baseUrl = getPath(context.settings || {}, `services.${service}.url`)
+                if (!baseUrl) throw new Error(`Service URL for \${${service}} is not configured.`)
+                return String(baseUrl).replace(/\/+$/, '')
+            }
+            return String(resolveExpression(expression))
+        })
+        const resolveNode = (value) => {
+            if (typeof value === 'string') {
+                const exact = value.match(/^{{\s*([^{}]+?)\s*}}$/)
+                if (exact) return resolveExpression(exact[1])
+                return resolveString(value)
+            }
+            if (Array.isArray(value)) return value.map(resolveNode)
+            if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, resolveNode(child)]))
+            return value
+        }
+
+        const request = spec?.request
+        if (!request?.url) throw new Error('The specification does not define a request URL.')
+        const url = resolveString(request.url)
+        const method = String(request.method || 'GET').toUpperCase()
+        const headers = resolveNode(request.headers || {})
+        const bodySource = request.body ?? request.data
+        const body = bodySource == null ? undefined : resolveNode(bodySource)
+        const shellQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`
+        const lines = ['curl', '--request', shellQuote(method), shellQuote(url)]
+        Object.entries(headers).forEach(([name, value]) => {
+            const header = `${name}: ${String(value)}`
+            if (/[\r\n]/.test(header)) throw new Error(`Header ${name} contains a line break and cannot be copied safely.`)
+            lines.push('--header', shellQuote(header))
+        })
+        if (body !== undefined) lines.push('--data-raw', shellQuote(typeof body === 'string' ? body : JSON.stringify(body)))
+        return lines.join(' ')
+    }
+
     const renderSpecRunResult = (result) => {
         if (!result) return '<p class="summary">No test run recorded yet. Run Test or Validate for this specification.</p>'
         const passed = Number(result.code) === 0
@@ -199,6 +271,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         let activeFolderContents = entries
         let activeActionBarHtml = ''
         let activeTabActionsHtml = ''
+        let generatedCurlCommand = ''
         let activeRemoteListing = rootKind === 'content' && metaSupport.loadRemoteDirectory
             ? await metaSupport.loadRemoteDirectory(path)
             : null
@@ -380,6 +453,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const conflictStatus = fileMeta.conflict?.status || 'No conflict recorded'
             const specPath = normalizeSpecPath(entry.path)
             const specRunResult = specRunResults[specPath] || null
+            generatedCurlCommand = ''
             activeTabActionsHtml = ''
             const actionBar = `
                             <div class="file-context-bar">
@@ -463,7 +537,10 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
             }).join('') : ''
             const contextPanels = rootKind === 'assets' ? [] : rootKind === 'specs'
-                ? [{ key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` }]
+                ? [
+                    { key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` },
+                    { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` }
+                ]
                 : [
                     { key: 'remote', label: 'Remote', content: remotePanel },
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'schema', label: 'Schema', content: schemaPanel }] : []),
@@ -614,6 +691,30 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 } finally {
                     button.disabled = false
                 }
+            })
+            const curlOutput = detailsPane.querySelector('[data-spec-curl-output]')
+            const curlCopyButton = detailsPane.querySelector('[data-spec-curl-copy]')
+            detailsPane.querySelector('[data-spec-curl-generate]')?.addEventListener('click', async (event) => {
+                const button = event.currentTarget
+                const source = detailsPane.querySelector('.spec-code-input')?.value || fileContent
+                button.disabled = true
+                try {
+                    generatedCurlCommand = await buildSpecCurlCommand(source)
+                    if (curlOutput) curlOutput.textContent = generatedCurlCommand
+                    if (curlCopyButton) curlCopyButton.disabled = false
+                } catch (error) {
+                    window.alert(error.message || 'Unable to create the cURL command.')
+                } finally {
+                    button.disabled = false
+                }
+            })
+            curlCopyButton?.addEventListener('click', async () => {
+                if (generatedCurlCommand) await copyText(generatedCurlCommand, curlCopyButton)
+            })
+            detailsPane.querySelector('.spec-code-input')?.addEventListener('input', () => {
+                generatedCurlCommand = ''
+                if (curlOutput) curlOutput.textContent = 'The spec changed. Generate cURL again to refresh this command.'
+                if (curlCopyButton) curlCopyButton.disabled = true
             })
             detailsPane.querySelector('[data-spec-folder-test]')?.addEventListener('click', async (event) => {
                 const button = event.currentTarget
@@ -1441,8 +1542,41 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         })
 
         const groups = mainContent.querySelectorAll('.config-group-card')
+        const contextVariables = {
+            SESSION: {
+                Token: 'context.session.token',
+                Expires: 'context.session.expiresAt',
+                Remaining: 'context.session.remainingMs'
+            },
+            WORKSPACE: {
+                Environment: 'context.env',
+                Tenant: 'context.tenant.code',
+                Organization: 'context.organization.code',
+                Application: 'context.application.code'
+            },
+            USER: {
+                Name: 'context.user',
+                Role: 'context.role'
+            }
+        }
         groups.forEach((group) => {
             const h3 = group.querySelector('h3')
+            const groupVariables = contextVariables[h3?.textContent?.trim()]
+            group.querySelectorAll('.config-pair').forEach((pair) => {
+                const label = pair.querySelector('.config-key')?.textContent?.replace(/:\s*$/, '').trim()
+                const variable = groupVariables?.[label]
+                if (!variable) return
+
+                const btn = document.createElement('button')
+                btn.type = 'button'
+                btn.className = 'copy-btn context-variable-copy'
+                btn.textContent = 'Copy variable'
+                btn.setAttribute('aria-label', `Copy {{${variable}}}`)
+                btn.title = `Copy {{${variable}}}`
+                btn.onclick = async () => { await copyText(`{{${variable}}}`, btn) }
+                pair.appendChild(btn)
+            })
+
             const footer = document.createElement('section')
             footer.className = 'details-footer'
             footer.style.marginTop = '1rem'
