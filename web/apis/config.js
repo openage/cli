@@ -39,6 +39,32 @@ export const handleConfigApi = ({ req, res, configFolder, executeCliCommand, set
         return true
     }
 
+    if (req.method === 'DELETE') {
+        readJsonBody(req)
+            .then((payload) => {
+                const key = String(payload.key || '').trim()
+                const parts = key.split('.')
+                const forbiddenParts = new Set(['__proto__', 'prototype', 'constructor'])
+                if (!key || parts.some((part) => !part || forbiddenParts.has(part))) {
+                    sendJson(res, 400, { ok: false, error: 'A valid configuration key is required.' })
+                    return
+                }
+
+                settings.remove(key)
+                settings.remove(key, { default: true })
+                sendJson(res, 200, {
+                    ok: true,
+                    key,
+                    data: settings.get(null, { decrypt: false }) || {}
+                })
+            })
+            .catch((error) => {
+                logger('handlers.serve').error(error)
+                sendJson(res, 400, { ok: false, error: 'Invalid request body.' })
+            })
+        return true
+    }
+
     if (req.method === 'POST') {
         readJsonBody(req)
             .then(async (payload) => {

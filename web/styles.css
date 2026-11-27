@@ -3374,6 +3374,14 @@ body {
 .remote-sync-summary dl > div { display: grid; grid-template-columns: minmax(5rem, 0.7fr) minmax(0, 1.3fr); gap: 0.5rem; }
 .remote-sync-summary dt { color: var(--text-muted); }
 .remote-sync-summary dd { margin: 0; overflow-wrap: anywhere; }
+.remote-sync-log-list { display: grid; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
+.remote-sync-log-entry { display: grid; gap: 0.35rem; padding: 0.65rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.remote-sync-log-entry header { display: flex; justify-content: space-between; gap: 0.5rem; }
+.remote-sync-log-entry strong { color: var(--success); text-transform: capitalize; }
+.remote-sync-log-entry.is-failure strong { color: var(--danger); }
+.remote-sync-log-entry time { color: var(--text-muted); font-size: 0.72rem; white-space: nowrap; }
+.remote-sync-log-entry p { margin: 0; overflow-wrap: anywhere; }
+.remote-sync-log-entry pre { max-height: 12rem; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .status-bar {
     position: static;
@@ -4016,6 +4024,12 @@ body {
     min-width: 220px;
     font-weight: 600;
     color: var(--text-muted);
+}
+
+.config-remove-btn {
+    flex: 0 0 auto;
+    color: var(--danger);
+    padding-inline: 0.5rem;
 }
 
 .config-value {

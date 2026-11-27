@@ -418,6 +418,18 @@ const saveConfig = async ({ key, value, encrypt }) => {
     return data
 }
 
+const removeConfig = async (key) => {
+    const res = await fetch('/api/config', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key })
+    })
+    const data = await res.json()
+    if (!res.ok || data.ok === false) throw new Error(data.error || 'Unable to remove configuration setting.')
+    if (key.startsWith('ux.')) await loadContext()
+    return data
+}
+
 const loadMeta = async (path = '$content', metaFile = '') => {
     const query = new URLSearchParams({ path })
     if (metaFile) query.set('metaFile', metaFile)
@@ -630,7 +642,8 @@ const openConfig = async () => {
     await contentUi.renderConfig(
         payload,
         async () => loadConfig(),
-        async (key, value, encrypt) => saveConfig({ key, value, encrypt })
+        async (key, value, encrypt) => saveConfig({ key, value, encrypt }),
+        removeConfig
     )
     ui.progress(false)
     syncFragmentState()
@@ -683,6 +696,7 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
             onSelectPath: (selected) => {
                 currentSelectedPath = selected || ''
                 syncFragmentState()
+                void renderDirectoryNav(currentPath, currentSection, false)
             },
             activateTab: async (tab) => {
                 const section = tab.section === 'content' ? 'data' : tab.section
@@ -764,6 +778,19 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
             expandedTreePaths.add(ancestor)
         }
 
+        const normalizedSelectedPath = String(currentSelectedPath || '').replace(/\\/g, '/')
+        if (showFolderRows && normalizedSelectedPath) {
+            if (normalizedSelectedPath.startsWith(`${rootPath}/`)) {
+                const segments = normalizedSelectedPath.slice(rootPath.length + 1).split('/').filter(Boolean)
+                let ancestor = rootPath
+                for (const segment of segments.slice(0, -1)) {
+                    expandedTreePaths.add(ancestor)
+                    ancestor = `${ancestor}/${segment}`
+                    expandedTreePaths.add(ancestor)
+                }
+            }
+        }
+
         const getExplorerFileIcon = (name) => {
             const lowerName = name.toLowerCase()
             const extension = lowerName.includes('.') ? lowerName.split('.').pop() : ''
@@ -819,7 +846,7 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
                     `)
                 } else {
                     rows.push(`
-                      <button type="button" class="nav-link tree-file-label" data-section="${section}" data-file-parent="${escapeHtml(parentPath)}" data-select-file-path="${escapeHtml(fullPath)}">${getExplorerFileIcon(entry.name)}<span class="dir-name">${escapeHtml(entry.name)}</span></button>
+                      <button type="button" class="nav-link tree-file-label ${normalizedSelectedPath === fullPath ? 'is-active' : ''}" data-section="${section}" data-file-parent="${escapeHtml(parentPath)}" data-select-file-path="${escapeHtml(fullPath)}" ${normalizedSelectedPath === fullPath ? 'aria-current="page"' : ''}>${getExplorerFileIcon(entry.name)}<span class="dir-name">${escapeHtml(entry.name)}</span></button>
                     `)
                 }
             }

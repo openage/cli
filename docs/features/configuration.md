@@ -6,7 +6,7 @@ Configuration stores persistent CLI settings such as the application host, activ
 
 The settings helper reads and writes JSON files under `.oa/settings/`. Settings can be addressed with dot-separated paths, for example `logger.level`. A default settings file is combined with the active environment's settings so environment values can override defaults.
 
-The `oa config` handler gets or sets values. Values are stored as plain JSON unless the caller explicitly requests encryption with `--encrypt`. The encryption helper uses a generated workspace key in `.oa/secret.key`.
+The `oa config` handler gets or sets values. Values are stored as plain JSON unless the caller explicitly requests encryption with `--encrypt`. The encryption helper uses a generated workspace key in `.oa/secret.key`. The web Config view can remove a setting by its dot-separated key; removal deletes that key from both the active environment settings and `default.json` so a default value does not reappear after refresh.
 
 ## Use cases
 

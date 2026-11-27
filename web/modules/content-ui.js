@@ -20,6 +20,9 @@ const isImagePath = (value) => imageExtensions.has(`.${String(value || '').split
 export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUseCommand, onRunSpecCommand, onAddLocalPath, isPinned, onTogglePin }) => {
     const sectionTemplateCache = new Map()
     let directoryRenderVersion = 0
+    let fileWatchTimer = null
+    let fileWatchVersion = 0
+    let activeSelectionVersion = 0
     let explorerTabs = []
     let activeExplorerTab = ''
     try {
@@ -30,6 +33,44 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     let settingsMeta = null
     let specRunResults = {}
     try { specRunResults = JSON.parse(localStorage.getItem('oa.spec.lastRuns') || '{}') } catch { /* ignore invalid saved results */ }
+    let remoteSyncLogs = {}
+    try {
+        const savedLogs = JSON.parse(localStorage.getItem('oa.remote.syncLogs') || '{}')
+        remoteSyncLogs = savedLogs && typeof savedLogs === 'object' && !Array.isArray(savedLogs) ? savedLogs : {}
+    } catch { /* ignore invalid saved results */ }
+
+    const renderRemoteSyncLogs = (targetPath) => {
+        const storedLogs = remoteSyncLogs[String(targetPath || '').replace(/\\/g, '/')]
+        const logs = Array.isArray(storedLogs) ? storedLogs : []
+        if (!logs.length) return '<p class="summary">No remote push or pull activity yet.</p>'
+        return `<ol class="remote-sync-log-list">${logs.slice().reverse().map((entry) => {
+            const details = entry.details && Object.keys(entry.details).length
+                ? `<pre>${escapeHtml(JSON.stringify(entry.details, null, 2))}</pre>`
+                : ''
+            return `<li class="remote-sync-log-entry${entry.ok ? ' is-success' : ' is-failure'}"><header><strong>${escapeHtml(entry.action)} ${entry.ok ? 'completed' : 'failed'}</strong><time>${escapeHtml(new Date(entry.at).toLocaleString())}</time></header><p>${escapeHtml(entry.summary)}</p>${details}</li>`
+        }).join('')}</ol>`
+    }
+
+    const recordRemoteSyncLog = (targetPath, action, result) => {
+        const key = String(targetPath || '').replace(/\\/g, '/')
+        const ok = Boolean(result?.ok)
+        const existingLogs = Array.isArray(remoteSyncLogs[key]) ? remoteSyncLogs[key] : []
+        const details = ok
+            ? action === 'pull'
+                ? { pulledAt: result.pulledAt, version: result.version }
+                : { pushedAt: result.pushedAt, mapping: result.mapping }
+            : { error: result?.error, schemaFile: result?.schemaFile, errors: result?.errors }
+        remoteSyncLogs[key] = [...existingLogs, {
+            action,
+            at: new Date().toISOString(),
+            ok,
+            summary: ok
+                ? action === 'pull' ? 'Remote file pulled and merge base saved.' : 'Local file pushed to the remote.'
+                : String(result?.error || `Remote ${action} failed.`),
+            details: Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined))
+        }].slice(-50)
+        try { localStorage.setItem('oa.remote.syncLogs', JSON.stringify(remoteSyncLogs)) } catch { /* logs remain available for this session */ }
+    }
 
     const normalizeSpecPath = (value) => String(value || '').replace(/\\/g, '/').replace(/^\$specs\//, '').replace(/^\.\/specs\//, '').replace(/^specs\//, '')
     const specPathFromCommand = (command) => {
@@ -72,10 +113,18 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             if (/^[A-Za-z_$][A-Za-z0-9_.$-]*$/.test(key)) return promptForValue(key)
             throw new Error(`Unsupported template {{${key}}}. Resolve it in the spec before copying cURL.`)
         }
+        const resolveServiceUrl = (serviceCode) => {
+            const configured = getPath(context.settings || {}, `services.${serviceCode}`)
+                || context.application?.services?.find((item) => item?.code === serviceCode)
+                || context.organization?.services?.find((item) => item?.code === serviceCode)
+                || context.tenant?.services?.find((item) => item?.code === serviceCode)
+            const url = typeof configured === 'string' ? configured : configured?.url
+            return context.settings?.service?.root || url
+        }
         const resolveString = (value) => String(value).replace(/\$\{([A-Za-z0-9_.-]+)\}|{{\s*([^{}]+?)\s*}}/g, (match, service, expression) => {
             if (service) {
-                const baseUrl = getPath(context.settings || {}, `services.${service}.url`)
-                if (!baseUrl) throw new Error(`Service URL for \${${service}} is not configured.`)
+                const baseUrl = resolveServiceUrl(service)
+                if (!baseUrl) throw new Error(`Service URL for \${${service}} is not configured in the current context.`)
                 return String(baseUrl).replace(/\/+$/, '')
             }
             return String(resolveExpression(expression))
@@ -128,7 +177,10 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 outputDetails = outputLines.slice(0, resultHeading).join('\n').trim()
             }
         }
-        return `<div class="spec-run-result ${passed ? 'is-success' : 'is-failure'}"><p><strong>${passed ? 'Passed' : 'Failed'}</strong><time>${escapeHtml(new Date(result.at).toLocaleString())}</time></p><div class="spec-run-command"><span>Command</span><code>${escapeHtml(result.command || '')}</code></div>${resultTable}${outputDetails ? `<section class="spec-run-output"><h4>${resultTable ? 'Response details' : 'Output'}</h4><pre>${escapeHtml(outputDetails)}</pre></section>` : ''}${stderr ? `<section class="spec-run-output spec-run-stderr"><h4>Error output</h4><pre>${escapeHtml(stderr)}</pre></section>` : ''}${!stdout && !stderr ? `<p class="summary">Command exited with code ${escapeHtml(result.code)}.</p>` : ''}</div>`
+        const responseJson = result.responseData !== undefined
+            ? `<section class="spec-run-output spec-run-response-json"><h4>Server response data</h4><pre>${escapeHtml(JSON.stringify(result.responseData, null, 2))}</pre></section>`
+            : ''
+        return `<div class="spec-run-result ${passed ? 'is-success' : 'is-failure'}"><p><strong>${passed ? 'Passed' : 'Failed'}</strong><time>${escapeHtml(new Date(result.at).toLocaleString())}</time></p><div class="spec-run-command"><span>Command</span><code>${escapeHtml(result.command || '')}</code></div>${responseJson}${resultTable}${outputDetails ? `<section class="spec-run-output"><h4>${resultTable ? 'Response details' : 'Output'}</h4><pre>${escapeHtml(outputDetails)}</pre></section>` : ''}${stderr ? `<section class="spec-run-output spec-run-stderr"><h4>Error output</h4><pre>${escapeHtml(stderr)}</pre></section>` : ''}${!stdout && !stderr ? `<p class="summary">Command exited with code ${escapeHtml(result.code)}.</p>` : ''}</div>`
     }
 
     const loadSettingsMeta = async () => {
@@ -265,6 +317,12 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
     const renderDirectoryContent = async (path, entries, onOpenFolder, onOpenCrumb, onRefreshNav, metaSupport = {}) => {
         const renderVersion = ++directoryRenderVersion
+        const stopFileWatch = () => {
+            clearTimeout(fileWatchTimer)
+            fileWatchTimer = null
+            fileWatchVersion += 1
+        }
+        stopFileWatch()
         const folderWebPath = `/${path || ''}`.replace(/\/+$/, '') || '/'
         const isMetaEnabled = Boolean(metaSupport.enabled)
         const rootKind = metaSupport.section === 'specs' ? 'specs' : metaSupport.section === 'assets' ? 'assets' : 'content'
@@ -281,7 +339,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const localArg = rel ? ` --local ./${rel}` : ''
             if (rootKind === 'specs') {
                 return {
-                    primary: `oa test${localArg}`,
+                    primary: `oa test --json${localArg}`,
                     secondary: `oa test${localArg}`
                 }
             }
@@ -544,6 +602,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 : [
                     { key: 'remote', label: 'Remote', content: remotePanel },
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'schema', label: 'Schema', content: schemaPanel }] : []),
+                    ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'logs', label: 'Logs', content: `<section class="detail-section remote-sync-logs"><h3>Remote operation logs</h3><div data-remote-sync-log-list>${renderRemoteSyncLogs(entry.path)}</div></section>` }] : []),
                     ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : [])
                 ]
             const contextSidebar = rootKind === 'assets' ? '' : `
@@ -630,6 +689,62 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
         let activeEntry = folderSummary
         let activeContextTab = 'remote'
+        const startFileWatch = (entry, initialContent, diffViewer) => {
+            stopFileWatch()
+            if (entry.type !== 'file' || isImagePath(entry.name) || !metaSupport.loadFileContent) return
+
+            const watchVersion = fileWatchVersion
+            let diskContent = String(initialContent ?? '')
+            let lastReadError = ''
+            const checkForFileChanges = async () => {
+                if (watchVersion !== fileWatchVersion) return
+                try {
+                    const latest = await metaSupport.loadFileContent(entry.path)
+                    if (watchVersion !== fileWatchVersion) return
+                    if (!latest?.ok) throw new Error(latest?.error || 'Unable to read the open file.')
+
+                    const nextContent = String(latest.content ?? '')
+                    if (nextContent !== diskContent) {
+                        const editor = detailsPane.querySelector('[data-file-content-form] [name="fileContent"]')
+                        const editorContent = diffViewer
+                            ? diffViewer.getLocal()
+                            : editor?.value
+                        const hasUnsavedChanges = editorContent != null
+                            && editorContent !== diskContent
+                            && editorContent !== nextContent
+                        diskContent = nextContent
+                        if (hasUnsavedChanges) {
+                            const feedback = detailsPane.querySelector('[data-meta-feedback]')
+                            if (feedback) feedback.textContent = 'File changed on disk. Your unsaved edits were kept; save or reload to resolve the change.'
+                        } else {
+                            diffViewer?.destroy()
+                            await selectEntry(entry, activeContextTab)
+                            return
+                        }
+                    }
+                    if (lastReadError) {
+                        const feedback = detailsPane.querySelector('[data-meta-feedback]')
+                        if (feedback?.dataset.fileWatchError === 'true') {
+                            feedback.textContent = ''
+                            delete feedback.dataset.fileWatchError
+                        }
+                    }
+                    lastReadError = ''
+                } catch (error) {
+                    const message = error?.message || 'Unable to check the open file for changes.'
+                    if (message !== lastReadError) {
+                        const feedback = detailsPane.querySelector('[data-meta-feedback]')
+                        if (feedback) {
+                            feedback.textContent = `Unable to check the open file: ${message}`
+                            feedback.dataset.fileWatchError = 'true'
+                        }
+                    }
+                    lastReadError = message
+                }
+                if (watchVersion === fileWatchVersion) fileWatchTimer = setTimeout(checkForFileChanges, 2000)
+            }
+            fileWatchTimer = setTimeout(checkForFileChanges, 2000)
+        }
         const bindDetailForms = (entry, metaPayload, state = {}) => {
             const feedbackEl = detailsPane.querySelector('[data-meta-feedback]')
             const metaFileForm = detailsPane.querySelector('[data-meta-file-form]')
@@ -722,7 +837,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const feedback = detailsPane.querySelector('[data-meta-feedback]')
                 if (feedback) feedback.textContent = `Testing ${activeSpecFiles.length} specifications…`
                 for (const spec of activeSpecFiles) {
-                    const command = `oa test --local ./${spec.cwdRelativePath}`
+                    const command = `oa test --json --local ./${spec.cwdRelativePath}`
                     try {
                         const result = await onRunSpecCommand?.(command, spec.specPath)
                         if (!result) throw new Error('The test did not return a result.')
@@ -811,19 +926,29 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 if (action === 'push' && diffViewer) {
                     const savedLocal = await metaSupport.saveFileContent({ path: entry.path, content: diffViewer.getLocal() })
                     if (!savedLocal?.ok) {
+                        const result = { ok: false, error: savedLocal?.error || 'Unable to save local file before pushing.' }
+                        recordRemoteSyncLog(entry.path, action, result)
                         button.disabled = false
-                        if (feedbackEl) feedbackEl.textContent = savedLocal?.error || 'Unable to save local file before pushing.'
+                        if (feedbackEl) feedbackEl.textContent = result.error
+                        const logList = detailsPane.querySelector('[data-remote-sync-log-list]')
+                        if (logList) logList.innerHTML = renderRemoteSyncLogs(entry.path)
+                        detailsPane.querySelector('[data-context-tab="logs"]')?.click()
                         return
                     }
                 }
                 const result = await metaSupport.runSyncAction?.({ action, path: entry.path, cwdRelativePath: entry.cwdRelativePath })
                 if (!result?.ok) {
+                    recordRemoteSyncLog(entry.path, action, result || { ok: false, error: 'The remote action did not return a result.' })
                     button.disabled = false
                     if (feedbackEl) feedbackEl.textContent = result?.stderr || result?.error || 'The remote action failed.'
+                    const logList = detailsPane.querySelector('[data-remote-sync-log-list]')
+                    if (logList) logList.innerHTML = renderRemoteSyncLogs(entry.path)
+                    detailsPane.querySelector('[data-context-tab="logs"]')?.click()
                     return
                 }
+                recordRemoteSyncLog(entry.path, action, result)
                 diffViewer?.destroy()
-                await selectEntry(entry)
+                await selectEntry(entry, 'logs')
                 const refreshedFeedback = detailsPane.querySelector('[data-meta-feedback]')
                 if (refreshedFeedback) refreshedFeedback.textContent = action === 'pull' ? 'Remote file pulled; merge base saved.' : 'Full local file pushed.'
             }))
@@ -926,15 +1051,20 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 detailsPane.innerHTML = renderDetails(entry, nextMeta || {}, diffRes.diff || '', fileCount, currentFile?.content || '', state.remoteContent || '', state.remoteError || '', state.remoteExists)
                 bindDetailForms(entry, nextMeta || {}, { ...state, fileContent: currentFile?.content || '' })
             })
+            startFileWatch(entry, state.fileContent, diffViewer)
         }
 
-        const selectEntry = async (entry) => {
+        const selectEntry = async (entry, contextTab = 'remote') => {
+            const selectionVersion = ++activeSelectionVersion
+            stopFileWatch()
             activeEntry = entry
             updateExplorerTab(entry)
-            activeContextTab = 'remote'
-                activeFolderContents = entry.type === 'directory' && entry.path !== path
-                    ? ((await metaSupport.loadEntries?.(entry.path)) || [])
-                    : entries
+            activeContextTab = contextTab
+            const nextFolderContents = entry.type === 'directory' && entry.path !== path
+                ? ((await metaSupport.loadEntries?.(entry.path)) || [])
+                : entries
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
+            activeFolderContents = nextFolderContents
             metaSupport.onSelectPath?.(entry.type === 'file' || entry.path !== path ? entry.path : '')
             directorySplit?.classList.toggle('file-selected', entry.type === 'file')
             directorySplit?.classList.toggle('folder-selected', entry.type === 'directory')
@@ -946,18 +1076,23 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const metaPayload = isMetaEnabled && metaSupport.loadMeta
                 ? await metaSupport.loadMeta(entry.path)
                 : (rootMeta || {})
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             activeRemoteListing = entry.type === 'directory' && rootKind === 'content' && metaSupport.loadRemoteDirectory
                 ? await metaSupport.loadRemoteDirectory(entry.path)
                 : null
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             const diffRes = entry.type === 'file' && metaSupport.loadGitDiff
                 ? await metaSupport.loadGitDiff(entry.path)
                 : { diff: '' }
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             const fileContent = entry.type === 'file' && !isImagePath(entry.name) && metaSupport.loadFileContent
                 ? await metaSupport.loadFileContent(entry.path)
                 : { ok: true, content: '' }
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             const remoteResult = entry.type === 'file' && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && metaSupport.loadRemoteFile
                 ? await metaSupport.loadRemoteFile(entry.path)
                 : null
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             const comparisonState = {
                 fileContent: fileContent?.content || '',
                 remoteContent: remoteResult?.ok ? remoteResult.content : '',
@@ -1210,7 +1345,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         }
     }
 
-    const renderConfig = async (configPayload, onRefresh, onSave) => {
+    const renderConfig = async (configPayload, onRefresh, onSave, onRemove) => {
         const flattened = flattenConfig(configPayload?.data || {})
             .sort((a, b) => a.key.localeCompare(b.key))
 
@@ -1262,6 +1397,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     <div class="config-value" data-config-fill-key="${escapeHtml(item.key)}" data-config-fill-value="${escapeHtml(valueString)}">
                        ${valDisplayHtml}
                     </div>
+                    <button type="button" class="copy-btn config-remove-btn" data-config-remove-key="${escapeHtml(item.key)}" aria-label="Remove ${escapeHtml(item.key)}" title="Remove ${escapeHtml(item.key)}">Remove</button>
                   </div>
                 `
             }).join('')
@@ -1295,13 +1431,29 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             try {
                 await onSave(key, value)
                 const next = await onRefresh()
-                await renderConfig(next, onRefresh, onSave)
+                await renderConfig(next, onRefresh, onSave, onRemove)
             } catch (err) {
                 alert(`Error saving config: ${err.message}`)
             }
         })
 
         mainContent.onclick = async (event) => {
+            const removeBtn = event.target.closest('[data-config-remove-key]')
+            if (removeBtn) {
+                const key = removeBtn.dataset.configRemoveKey
+                if (!key || !window.confirm(`Remove ${key} from the active environment and default settings?`)) return
+                removeBtn.disabled = true
+                try {
+                    await onRemove(key)
+                    const next = await onRefresh()
+                    await renderConfig(next, onRefresh, onSave, onRemove)
+                } catch (err) {
+                    removeBtn.disabled = false
+                    alert(`Error removing config: ${err.message}`)
+                }
+                return
+            }
+
             const fillBtn = event.target.closest('[data-config-fill-key]')
             if (fillBtn) {
                 const key = fillBtn.dataset.configFillKey
@@ -1459,7 +1611,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     try {
                         await onSave(key, newValue, encryptValue)
                         const next = await onRefresh()
-                        await renderConfig(next, onRefresh, onSave)
+                        await renderConfig(next, onRefresh, onSave, onRemove)
                     } catch (err) {
                         alert(`Error: ${err.message}`)
                         cleanup()
@@ -1470,7 +1622,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const refreshBtn = event.target.closest('[data-config-refresh]')
             if (refreshBtn) {
                 const next = await onRefresh()
-                await renderConfig(next, onRefresh, onSave)
+                await renderConfig(next, onRefresh, onSave, onRemove)
             }
         }
 
@@ -1624,7 +1776,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             if (!/^\s*oa\s+test\b/i.test(String(command || ''))) return
             const specPath = normalizeSpecPath(selectedSpecPath || specPathFromCommand(command))
             if (!specPath) return
-            const specRunResult = { command: String(command), ...result, at: new Date().toISOString() }
+            let stdout = String(result.stdout || '')
+            let responseData
+            const responseMatch = stdout.match(/(?:^|\r?\n)__OA_SPEC_RESPONSE_JSON__(\{[^\r\n]*\})(?=\r?\n|$)/)
+            if (responseMatch) {
+                try { responseData = JSON.parse(responseMatch[1]).data } catch { /* keep raw command output when marker JSON is invalid */ }
+                stdout = stdout.replace(responseMatch[0], '').trim()
+            }
+            const specRunResult = { command: String(command), ...result, stdout, ...(responseData !== undefined ? { responseData } : {}), at: new Date().toISOString() }
             specRunResults[specPath] = specRunResult
             try { localStorage.setItem('oa.spec.lastRuns', JSON.stringify(specRunResults)) } catch { /* session-only if storage is unavailable */ }
             const resultPanel = mainContent.querySelector('[data-spec-last-run]')
