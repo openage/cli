@@ -13,7 +13,8 @@ This is the feature index for the OA CLI. Each page focuses on one feature and e
 | [Monit](./features/monit.md) | Poll mapped JSON files, validate queued pushes, pull safe remote changes, and review conflicts. |
 | [Local-to-remote metadata](./features/local-remote-metadata.md) | How local content paths are mapped to remote resources. |
 | [Transformations and templates](./features/transformations-and-templates.md) | How data is transformed and dynamic values are injected. |
-| [API test specifications](./features/api-test-specifications.md) | How JSON specs issue requests and validate responses. |
+| [API test specifications](./features/api-test-specifications.md) | How typed test specs run API requests and validate responses. |
+| [Navigation page tests](./features/page-tests.md) | How page test specs validate navigation metadata and exercise pages with Playwright. |
 | [Scripted workflows](./features/scripted-workflows.md) | How a JSON file runs a sequence of CLI operations. |
 | [Schema validation](./features/schema-validation.md) | How local JSON files are checked against project schemas. |
 | [Local web workspace](./features/local-web-workspace.md) | Data, Specs, and Assets Explorers, tabs, image previews, file comparison, spec test results, metadata, CLI operations, and Git tools. |

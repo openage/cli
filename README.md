@@ -44,7 +44,7 @@ To sync a folder with a remote service, add a `.oa/remote.json` file describing 
 
 - `oa pull <source?> <target?>` - Fetch data from remote to local
 - `oa push <source?> <target?>` - Send local data to remote
-- `oa test <spec-or-folder>` - Run JSON-based test specifications
+- `oa test <test-spec-or-folder>` - Run API specs or Playwright navigation page tests
 - `oa config [key] [value]` - View or manage configuration
 - `oa data <store/key?> [value?]` - Manage data stores for test inputs/outputs
 - `oa script <path>` - Execute custom scripts
@@ -188,15 +188,20 @@ For details on what this metadata tracks and how it differs from local Git statu
 
 ## Testing
 
-Run JSON-based test specifications with request/response validation.
+Run typed API and page test specifications with `oa test`.
 
 ```bash
-# Single spec
+# API spec
 oa test specs/directory/sessions/create.json
 
-# All specs in folder
-oa test specs/directory
+# Navigation page test spec, including its signup flow when configured
+oa test ./specs/pages/identity/auth.signup.json
+
+# Run all page tests in a folder
+oa test ./specs/pages
 ```
+
+Test specs declare `"type": "api"` or `"type": "page"`. A page spec references its navigation JSON using a workspace-relative `page` path. Page tests validate `meta` against the nav schema registered in `.oa/schemas/index.json` (falling back to the CLI's bundled schema) and use `pages.web` plus the page's top-level `url` to open it. Install Chromium for Playwright once with `npx playwright install chromium`. Signup endpoints are mocked during the browser flow, so tests do not create real accounts or roles. See [Navigation page tests](./docs/features/page-tests.md).
 
 Options:
 - `--show-response` - Display raw request/response
@@ -205,6 +210,7 @@ Options:
 Example spec:
 ```json
 {
+  "type": "api",
   "name": "Create Session",
   "request": {
     "method": "POST",

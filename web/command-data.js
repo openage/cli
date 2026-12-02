@@ -58,7 +58,7 @@ export const commands = [
     {
         name: 'test',
         title: 'test',
-        overview: 'Run API specification tests from `$specs` files or folders and view pass/fail results.',
+        overview: 'Run API and page test specifications from files or folders and view validation results.',
         keyConcepts: ['Spec execution', 'Validation checks', 'Status reporting'],
         options: ['--cwd', '<spec code|file|folder>'],
         examples: ['oa test', 'oa test create-session', 'oa test $specs/sessions/create.json']

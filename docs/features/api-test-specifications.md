@@ -1,10 +1,12 @@
 # API test specifications
 
-API test specifications describe an HTTP request and the expected conditions on its response in JSON.
+Test specifications describe either an API request and its expected response conditions or a browser test for a navigation page.
 
 ## Architecture
 
-The test handler loads a single spec or discovers JSON specs in a folder, registers them, and runs them in sequence. Before sending the request, it finds template references and resolves values from runtime context, workflow input, user prompts, and previously captured responses.
+Test specs can declare `"type": "api"` or `"type": "page"`. API specs carry a `request` and optional `validations`; page specs point to a navigation JSON file with the `page` property. A folder run discovers JSON specs and routes each one according to its declared type. Existing API specs with a `request` and no `type` remain supported as API tests.
+
+The API runner registers specs and runs them in sequence. Before sending a request, it finds template references and resolves values from runtime context, workflow input, user prompts, and previously captured responses.
 
 The HTTP helper executes the request. Response data is stored so dependent tests can refer to earlier results. The validator runs field or schema checks; when the spec has no status validation, the runner adds a default expectation of HTTP 200. Test results and response output are controlled by CLI options and settings.
 
