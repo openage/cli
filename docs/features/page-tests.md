@@ -4,6 +4,8 @@ Page tests use the same test-spec folder and `oa test` command as API tests. Set
 
 The runner checks page metadata against the nav schema registered as `nav` in `.oa/schemas/index.json` (or the CLI's bundled nav schema when the workspace has no nav schema) and opens the page at `pages.web` joined with the navigation file's top-level `url`.
 
+Local page-test invocations do not bootstrap remote application metadata or authentication. This lets `oa test --local ./specs/pages/...` run when the configured system API cannot resolve the current application. API tests continue to initialize application and authentication context as before.
+
 The page runner uses Playwright Chromium in headless mode. It checks the metadata schema, HTTP response, resolved route, rendered content, and browser errors. When `request.steps` is present, each step runs its inputs, actions, wait, and validations in order. The top-level `validations` run after all steps. Results are printed in the same validation table used by API tests, and a failed assertion makes the command fail. Without configured steps, signup pages retain the legacy built-in signup wizard test; its API calls are intercepted with local fixtures.
 
 Inputs are a map from accessible field name (or matching label, placeholder, `name`, or `id`) to the value to fill. Supported actions currently include `click`, whose selector may identify a button by exact text. Waits can target text or a supported selector and one of the Playwright visibility states. Validation types include page route, text visibility, input value, and selector visibility.

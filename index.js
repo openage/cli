@@ -21,6 +21,7 @@ import * as notifications from './lib/helpers/notifications.js'
 import * as auth from './lib/services/auth.js'
 import * as input from './lib/helpers/input.js'
 import logger from './lib/helpers/logger.js'
+import { isPageTestInvocation } from './lib/helpers/page-test-startup.js'
 
 settings.getOrSet('logger.level', 'fatal')
 let log = logger('root')
@@ -52,13 +53,18 @@ const _run = async () => {
 
 const init = async () => {
     log.debug('Getting Config')
-    await application.init()
-    if (settings.get('ux.interactive')) {
-        context.show()
+    const localPageTest = isPageTestInvocation(
+        process.argv.slice(2),
+        process.env.OA_CWD || process.cwd()
+    )
+    if (!localPageTest) {
+        await application.init()
+        if (settings.get('ux.interactive')) {
+            context.show()
+        }
+        log.debug('Logging in')
+        await auth.init()
     }
-
-    log.debug('Logging in')
-    await auth.init()
     let cmd = command.get()
     if (cmd) {
         let action = constant.actions.get(cmd)

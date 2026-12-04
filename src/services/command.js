@@ -60,8 +60,8 @@ export const execute = async (item, options) => {
             value = Array.isArray(options[key]) ? options[key].map(p => input.parse(p)) : input.parse(options[key])
             params[key] = value
             if (key === 'local') {
-
-                params.files = file.find(value.resource, {
+                const localPath = item.code === 'test' ? value.resource?.path || value : value.resource
+                params.files = file.find(localPath, {
                     exclude: {
                         folders: [
                             '.oa',
