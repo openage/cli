@@ -465,7 +465,7 @@ Copilot can use bounded workspace tools for common tasks from this manual. It st
 
    Enter `/mode execute` to switch to Execute, or `/mode plan` to return to Plan. Execute asks whether write, remote, test, or script actions are allowed for that request before sending it. A declined confirmation leaves mutations blocked. To choose a mode for one command, use `oa copilot --mode plan "Validate data/system/navs/home.json"` or `oa copilot --mode execute "Push data/system/navs/identity/home.json"`.
 
-   **Expected:** Interactive mode changes are saved in workspace UX settings as `ux.copilot.mode` and restored by the next CLI session and Web workspace. The setting is stored alongside other `ux.*` preferences in `.oa/settings/` (not in `ai.*`). The session retains recent chat context until exit. A one-shot command prints one response and returns; when `--mode` is omitted, it uses the saved mode.
+   **Expected:** Interactive mode changes are saved as `ai.mode` and restored by the next CLI session and Web workspace. The session retains recent chat context until exit. A one-shot command prints one response and returns; when `--mode` is omitted, it uses the saved mode.
 
 4. **Continue the conversation or exit.**
 
@@ -477,15 +477,29 @@ Copilot can use bounded workspace tools for common tasks from this manual. It st
 
 1. **Choose where to chat.** For the full Copilot workspace, open a file or folder in Data, Specs, or Assets before choosing Copilot from the activity bar. To stay in the file view, select **Chat** in the right-side context panel (below the editor on narrow screens).
 
-   **Expected:** File tabs show the filename and containing folder on two rows, with the full path available on hover. The Chat tab is selected by default and shows the open file or folder as an attachment at the top of the sidebar. It shares its conversation with the main Copilot view. Enter a message and select **Send**; file-specific prompt suggestions remain available in the main Copilot view.
+   **Expected:** File tabs show the filename and containing folder on two rows, with the full path available on hover. The Chat tab is selected by default and shows the open file or folder as an attachment at the top of the sidebar. It shares its conversation with the main Copilot view. Folder views also have a **Skills** tab for managing folder-scoped Copilot guidance. Enter a message and select **Send**; file-specific prompt suggestions remain available in the main Copilot view.
+
+#### Create and use a folder skill
+
+1. **Select a folder in Data, Specs, or Assets and open its Skills tab.** Enter a name such as `review-json`, a description, and instructions, then choose **Save skill**.
+
+   **Expected:** The skill appears in the folder's Skills list and is saved as `copilot.skills` in that folder's `index.json` under `.oa/meta/`. Folder skills require a name made from letters, numbers, and hyphens, plus a non-empty description and instructions.
+
+2. **Open a nested folder and review its Skills list.** Choose **Override** beside an inherited skill to create a child-specific version. Edit or remove a skill defined in the current folder as needed.
+
+   **Expected:** Parent skills are listed as inherited. A same-name skill saved in the child replaces the parent version only for that child and its descendants. Removing the child override reveals the inherited parent version again.
+
+3. **Open Chat for that folder or choose Copilot from the activity bar.** In the composer, type `/` at the beginning of the message, filter by name or description, and select a skill using the mouse or arrow keys plus Enter. You can also open the action-row **Skills** picker.
+
+   **Expected:** The selected `/skill-name` is inserted at the beginning of the prompt. Add a request after it, for example `/review-json Check this file for missing required properties`, then send. Copilot receives the skill instructions and your request; the existing Plan/Execute approvals and tool restrictions still apply. The selected skill's instructions are included when chat history is sent to the configured endpoint.
 
 2. **For the full Copilot workspace, choose Left, Middle, Right, or Bottom from the Chat pane icons.**
 
    **Expected:** The selected position is saved as `ux.copilot.position`. Middle shows the full chat in the main pane. Left, Right, and Bottom dock the composer in the selected pane while keeping conversation and results in the main pane. Left replaces Explorer content but keeps the navigation rail visible.
 
-3. **Choose Plan or Execute from the composer’s mode dropdown.** Plan is the default on a fresh workspace. A one-time hint explains that Plan analyzes without executing. Changing the mode saves `ux.copilot.mode` in workspace UX settings and is shared with the terminal.
+3. **Choose Plan or Execute from the composer’s mode dropdown.** Plan is the default on a fresh workspace. A one-time hint explains that Plan analyzes without executing. Changing the mode saves `ai.mode` and is shared with the terminal.
 
-   **Expected:** Reloading the Web workspace or starting `oa copilot` restores the latest saved mode. The selection is separate from the `ai.*` endpoint and model settings.
+   **Expected:** Reloading the Web workspace or starting `oa copilot` restores the latest saved mode. The mode is saved as `ai.mode`, alongside the `ai.*` endpoint and model settings.
 
 4. **Optionally attach files, screenshots, or a web link, then enter a request and select the up-arrow Send button.** Choose **+** in the composer action row to open the attachment menu. Paste or drag supported files and screenshots into its drop zone, upload text files or PNG/JPEG/WebP images from the local machine, select supported workspace files under `data/`, `specs/`, `scripts/`, or `assets/`, or choose **Add link from the web** and enter an HTTP(S) URL. Web links are attached as URL references; the page contents are not downloaded. Screenshots are compressed to JPEG and shown as thumbnails. Use the remove button on an attachment chip before sending to detach it.
 
@@ -497,7 +511,7 @@ Copilot can use bounded workspace tools for common tasks from this manual. It st
    Run the test in specs/directory/sessions/create.json and explain any failures.
    ```
 
-   **Expected:** Each attachment is listed in the composer and then shown with your sent prompt; screenshots display as thumbnails and are sent as visual context. Your prompt appears in a left-aligned bubble beside an avatar with the current workspace user's initials and name; an in-progress indicator appears while Copilot works. In Plan mode, the response is a structured plan with intent, targets, preconditions, exact numbered tool calls, estimated rounds, and clarifications; a **Run this plan** button switches to Execute and submits the plan's first sub-task. In Execute mode, Copilot asks before write or remote actions. Attached web links and links in responses open in a new tab; workspace paths under `data/`, `specs/`, and `assets/` open in their explorer, while `scripts/` paths open through the local file API. Responses render formatted text, lists, and code blocks; completed, blocked, or failed actions appear beneath the response. A vertical row of prompt dots marks user messages; click a dot to scroll to that prompt, and the dot nearest the current view is highlighted.
+   **Expected:** Each attachment is listed in the composer and then shown with your sent prompt; screenshots display as thumbnails and are sent as visual context. Your prompt appears left-aligned beside an avatar with the current workspace user's initials; role and name headings are not shown. An in-progress indicator appears while Copilot works. In Plan mode, the response is a structured plan with intent, targets, preconditions, exact numbered tool calls, estimated rounds, and clarifications; a **Run this plan** button switches to Execute and submits the plan's first sub-task. In Execute mode, Copilot asks before write or remote actions. Attached web links and links in responses open in a new tab; workspace paths under `data/`, `specs/`, and `assets/` open in their explorer, while `scripts/` paths open through the local file API. Responses render formatted text, lists, and code blocks; completed, blocked, or failed actions appear beneath the response. A vertical row of prompt dots marks user messages; click a dot to scroll to that prompt, and the dot nearest the current view is highlighted.
 
 5. **Review the plan, confirmation, actions, and response before continuing.**
 

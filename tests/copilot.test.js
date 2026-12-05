@@ -244,12 +244,17 @@ test('Copilot status reports token presence without returning the token', () => 
     assert.equal(tokenOptions.decrypt, false)
 })
 
-test('Copilot defaults to Plan mode and persists the selected mode in UX settings', () => {
+test('Copilot defaults to Plan mode, persists ai.mode, and reads the legacy UX mode', () => {
     const settings = createSettings()
     assert.equal(getCopilotMode(settings), 'plan')
     assert.equal(setCopilotMode('execute', settings), 'execute')
     assert.equal(getCopilotMode(settings), 'execute')
-    assert.equal(settings.get('ux.copilot.mode'), 'execute')
+    assert.equal(settings.get('ai.mode'), 'execute')
+
+    const legacySettings = createSettings({ 'ux.copilot.mode': 'execute' })
+    assert.equal(getCopilotMode(legacySettings), 'execute')
+    legacySettings.set('ai.mode', 'plan')
+    assert.equal(getCopilotMode(legacySettings), 'plan')
     assert.throws(() => setCopilotMode('fast', settings), /must be "plan" or "execute"/)
 })
 

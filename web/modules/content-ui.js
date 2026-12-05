@@ -338,6 +338,8 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         let activeActionBarHtml = ''
         let activeTabActionsHtml = ''
         let generatedCurlCommand = ''
+        let activeCopilotSkills = []
+        let activeCopilotSkillsError = ''
         let activeRemoteListing = rootKind === 'content' && metaSupport.loadRemoteDirectory
             ? await metaSupport.loadRemoteDirectory(path)
             : null
@@ -491,7 +493,23 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
         const rootMeta = isMetaEnabled && metaSupport.payload
             ? metaSupport.payload
-            : (isMetaEnabled && metaSupport.loadMeta ? await metaSupport.loadMeta(path || (rootKind === 'specs' ? '$specs' : '$content')) : null)
+            : (isMetaEnabled && metaSupport.loadMeta ? await metaSupport.loadMeta(path || (rootKind === 'specs' ? '$specs' : rootKind === 'assets' ? 'assets' : '$content')) : null)
+
+        const loadSkillsForEntry = async (entry) => {
+            activeCopilotSkills = []
+            activeCopilotSkillsError = ''
+            if (!metaSupport.loadCopilotSkills) return
+            try {
+                activeCopilotSkills = await metaSupport.loadCopilotSkills({
+                    path: entry.path || path,
+                    type: entry.type || 'directory',
+                    section: metaSupport.section
+                })
+            } catch (error) {
+                activeCopilotSkillsError = error?.message || 'Unable to load folder skills.'
+            }
+        }
+        await loadSkillsForEntry({ path: path || (rootKind === 'specs' ? '$specs' : rootKind === 'assets' ? 'assets' : '$content'), type: 'directory' })
 
         // Directory summaries may perform many asynchronous reads (notably the
         // recursive Specs test-status scan). A slower earlier navigation must
@@ -624,6 +642,31 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const copilotContextPath = entry.path || entry.name
             const copilotContextName = entry.name || copilotContextPath
             const copilotContextIcon = isFile ? getFileIcon(entry.name) : codicon('folder')
+            const skillRows = activeCopilotSkills.map((skill) => {
+                const inherited = skill.sourcePath !== entry.path
+                const action = inherited
+                    ? `<button type="button" class="copy-btn" data-folder-skill-override="${escapeHtml(skill.name)}">Override</button>`
+                    : `<button type="button" class="copy-btn" data-folder-skill-edit="${escapeHtml(skill.name)}">Edit</button><button type="button" class="copy-btn" data-folder-skill-remove="${escapeHtml(skill.name)}">Remove</button>`
+                return `<article class="folder-skill-row"><div><strong>/${escapeHtml(skill.name)}</strong><span>${escapeHtml(skill.description)}</span><small>${inherited ? `Inherited from ${escapeHtml(skill.sourcePath)}` : 'Defined in this folder'}</small></div><div class="folder-skill-actions">${action}</div></article>`
+            }).join('')
+            const folderSkillsPanel = !isFile && metaSupport.saveMeta && metaSupport.loadCopilotSkills ? [{
+                key: 'skills',
+                label: 'Skills',
+                content: `
+                    <section class="detail-section folder-skills" data-folder-skills>
+                        <h3>Copilot skills</h3>
+                        <p class="summary">Skills are saved in this folder's <code>index.json</code>. Nested folders inherit these skills; a skill with the same name overrides its parent.</p>
+                        ${activeCopilotSkillsError ? `<p class="folder-skill-error" role="alert">Unable to load skills: ${escapeHtml(activeCopilotSkillsError)}</p>` : ''}
+                        <div class="folder-skill-list" data-folder-skill-list>${skillRows || '<p class="summary">No skills are defined in this folder or its parents.</p>'}</div>
+                        <form class="folder-skill-form" data-folder-skill-form>
+                            <label>Name <input name="name" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9\\-]*" placeholder="review-json" required></label>
+                            <label>Description <input name="description" maxlength="160" placeholder="Review JSON metadata" required></label>
+                            <label>Instructions <textarea name="instructions" rows="5" placeholder="Describe the guidance Copilot should follow." required></textarea></label>
+                            <div class="folder-skill-form-actions"><button type="submit" class="terminal-run" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save skill</button><button type="button" class="copy-btn" data-folder-skill-cancel hidden>Cancel</button></div>
+                        </form>
+                        <p class="folder-skill-feedback" data-folder-skill-feedback role="status" aria-live="polite"></p>
+                    </section>`
+            }] : []
             const copilotPanel = metaSupport.sendCopilotMessage ? [{
                 key: 'chat',
                 label: 'Chat',
@@ -663,6 +706,13 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                                 <p>Web links are sent as references; page contents are not downloaded.</p>
                                             </div>
                                         </div>
+                                        <div class="copilot-skill-picker" data-copilot-skill-picker>
+                                            <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="file-copilot-skill-options"><span>${codicon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
+                                            <div class="copilot-skill-menu" data-copilot-skill-menu hidden>
+                                                <p class="copilot-skill-menu-title">Folder skills <span>Type / to search</span></p>
+                                                <div id="file-copilot-skill-options" data-copilot-skill-options role="listbox" aria-label="Available folder skills"></div>
+                                            </div>
+                                        </div>
                                         <label class="copilot-mode-select-label">
                                             <span class="sr-only">Copilot mode</span>
                                             <select data-copilot-mode-select aria-label="Copilot mode">
@@ -674,18 +724,25 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                     <button class="copilot-sidebar-send" type="submit" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${codicon('arrow-up')}</button>
                                 </div>
                             </div>
+                            <p class="copilot-skill-feedback" data-copilot-skill-feedback role="status" aria-live="polite"></p>
                             <p class="copilot-sidebar-disclosure">Messages, files, and screenshots go to the configured AI endpoint.</p>
                             <p class="copilot-sidebar-feedback" data-file-copilot-feedback role="status" aria-live="polite"></p>
                         </form>
                     </section>
                 `
             }] : []
-            const contextPanels = rootKind === 'assets' ? copilotPanel : rootKind === 'specs'
+            const contextPanels = rootKind === 'assets'
+                ? [
+                    ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : []),
+                    ...folderSkillsPanel,
+                    ...copilotPanel
+                ] : rootKind === 'specs'
                 ? [
                     ...(isFile ? [
                         { key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` },
                         { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` }
                     ] : []),
+                    ...folderSkillsPanel,
                     ...copilotPanel
                 ]
                 : [
@@ -693,6 +750,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'schema', label: 'Schema', content: schemaPanel }] : []),
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'logs', label: 'Logs', content: `<section class="detail-section remote-sync-logs"><h3>Remote operation logs</h3><div data-remote-sync-log-list>${renderRemoteSyncLogs(entry.path)}</div></section>` }] : []),
                     ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : []),
+                    ...folderSkillsPanel,
                     ...copilotPanel
                 ]
             const contextTabIcons = {
@@ -701,6 +759,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 logs: 'output',
                 changes: 'source-control',
                 chat: 'comment',
+                skills: 'lightbulb',
                 'last-run': 'beaker',
                 curl: 'terminal'
             }
@@ -718,9 +777,9 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             return `
                             <section class="file-detail-view" id="details-card">
                                 ${isFile ? `
-                                    <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}">
+                                    <div class="file-detail-columns">
                                         <main class="file-detail-main">
-                                            ${rootKind === 'assets' ? '' : '<p class="detail-feedback" data-meta-feedback aria-live="polite"></p>'}
+                                            <p class="detail-feedback" data-meta-feedback aria-live="polite"></p>
                                             ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save File</button>`}</form>`}
                                         </main>
                                         ${contextSidebar}
@@ -872,6 +931,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 }
                 unregisterCopilotChatView = metaSupport.registerCopilotChatView?.(messageHost, renderMessages) || null
                 metaSupport.bindCopilotAttachmentControls?.(form)
+                metaSupport.bindCopilotSkillControls?.(form, activeCopilotSkills, activeCopilotSkillsError)
                 textarea?.addEventListener('keydown', (event) => {
                     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'enter') return
                     event.preventDefault()
@@ -881,6 +941,12 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     event.preventDefault()
                     const message = textarea.value.trim()
                     if (!message) return
+                    const skillCommand = metaSupport.resolveCopilotSkillCommand?.(message, activeCopilotSkills) || { skill: null, prompt: message }
+                    if (skillCommand.skill && !skillCommand.prompt) {
+                        copilotPanel.querySelector('[data-copilot-skill-feedback]').textContent = 'Add a request after selecting a skill.'
+                        textarea.focus()
+                        return
+                    }
                     const send = form.querySelector('[type="submit"]')
                     textarea.value = ''
                     send.disabled = true
@@ -888,7 +954,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     try {
                         const mode = metaSupport.getCopilotMode?.() || 'plan'
                         const approved = metaSupport.confirmCopilotWrites?.(mode, message) || mode !== 'execute'
-                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, name: entry.name, section: rootKind, type: entry.type }, mode, approved)
+                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, name: entry.name, section: rootKind, type: entry.type }, mode, approved, skillCommand)
                         if (!result?.ok) {
                             feedback.textContent = result?.setupError ? 'Authentication failed. Open Copilot to update AI settings.' : 'Request failed. See the response above for details.'
                         } else if (result.writeActionsBlocked) {
@@ -905,6 +971,78 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 })
                 renderMessages()
             }
+            const folderSkillForm = detailsPane.querySelector('[data-folder-skill-form]')
+            const folderSkillFeedback = detailsPane.querySelector('[data-folder-skill-feedback]')
+            const cancelSkillEdit = () => {
+                folderSkillForm?.reset()
+                const cancelButton = folderSkillForm?.querySelector('[data-folder-skill-cancel]')
+                if (cancelButton) cancelButton.hidden = true
+            }
+            const saveFolderSkills = async (nextLocalSkills) => {
+                const currentMeta = { ...(metaPayload?.meta || {}) }
+                const copilotMeta = { ...(currentMeta.copilot || {}) }
+                if (nextLocalSkills.length) copilotMeta.skills = nextLocalSkills
+                else delete copilotMeta.skills
+                if (Object.keys(copilotMeta).length) currentMeta.copilot = copilotMeta
+                else delete currentMeta.copilot
+
+                if (folderSkillFeedback) folderSkillFeedback.textContent = 'Saving folder skills…'
+                const saved = await metaSupport.saveMeta({ path: entry.path, metaFile: 'index.json', meta: currentMeta })
+                if (!saved?.ok) throw new Error(saved?.error || 'Unable to save folder skills.')
+                await loadSkillsForEntry(entry)
+                const fileCount = activeFolderContents.filter((item) => item.type === 'file').length
+                detailsPane.innerHTML = renderDetails(entry, saved, '', fileCount, '', '', '', null)
+                bindDetailForms(entry, saved, state)
+                const feedback = detailsPane.querySelector('[data-folder-skill-feedback]')
+                if (feedback) feedback.textContent = 'Folder skills saved.'
+            }
+            folderSkillForm?.addEventListener('submit', async (event) => {
+                event.preventDefault()
+                const formData = new FormData(folderSkillForm)
+                const normalized = metaSupport.normalizeCopilotSkill?.({
+                    name: formData.get('name'),
+                    description: formData.get('description'),
+                    instructions: formData.get('instructions')
+                })
+                if (!normalized?.ok) {
+                    if (folderSkillFeedback) folderSkillFeedback.textContent = normalized?.error || 'Unable to validate this skill.'
+                    return
+                }
+                try {
+                    const localSkills = metaSupport.validateCopilotSkillList?.(metaPayload?.meta?.copilot?.skills) || []
+                    const nextLocalSkills = localSkills.filter((skill) => skill.name !== normalized.skill.name)
+                    nextLocalSkills.push(normalized.skill)
+                    await saveFolderSkills(nextLocalSkills)
+                } catch (error) {
+                    if (folderSkillFeedback) folderSkillFeedback.textContent = `Unable to save folder skills: ${error?.message || 'Unknown error.'}`
+                }
+            })
+            folderSkillForm?.querySelector('[data-folder-skill-cancel]')?.addEventListener('click', cancelSkillEdit)
+            detailsPane.querySelectorAll('[data-folder-skill-edit], [data-folder-skill-override]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const skillName = button.dataset.folderSkillEdit || button.dataset.folderSkillOverride
+                    const skill = activeCopilotSkills.find((candidate) => candidate.name === skillName)
+                    if (!skill || !folderSkillForm) return
+                    folderSkillForm.elements.name.value = skill.name
+                    folderSkillForm.elements.description.value = skill.description
+                    folderSkillForm.elements.instructions.value = skill.instructions
+                    const cancelButton = folderSkillForm.querySelector('[data-folder-skill-cancel]')
+                    if (cancelButton) cancelButton.hidden = false
+                    folderSkillForm.elements.name.focus()
+                })
+            })
+            detailsPane.querySelectorAll('[data-folder-skill-remove]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    const skillName = button.dataset.folderSkillRemove
+                    try {
+                        const localSkills = metaSupport.validateCopilotSkillList?.(metaPayload?.meta?.copilot?.skills) || []
+                        if (!localSkills.some((skill) => skill.name === skillName)) throw new Error('That local skill is no longer available.')
+                        await saveFolderSkills(localSkills.filter((skill) => skill.name !== skillName))
+                    } catch (error) {
+                        if (folderSkillFeedback) folderSkillFeedback.textContent = `Unable to remove folder skill: ${error?.message || 'Unknown error.'}`
+                    }
+                })
+            })
             if (specCodeEditor) {
                 const input = specCodeEditor.querySelector('.spec-code-input')
                 const highlight = specCodeEditor.querySelector('[data-code-highlight]')
@@ -1248,6 +1386,8 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const metaPayload = isMetaEnabled && metaSupport.loadMeta
                 ? await metaSupport.loadMeta(entry.path)
                 : (rootMeta || {})
+            if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
+            await loadSkillsForEntry(entry)
             if (selectionVersion !== activeSelectionVersion || renderVersion !== directoryRenderVersion) return
             activeRemoteListing = entry.type === 'directory' && rootKind === 'content' && metaSupport.loadRemoteDirectory
                 ? await metaSupport.loadRemoteDirectory(entry.path)

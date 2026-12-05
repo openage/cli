@@ -49,6 +49,7 @@ const buildRemoteMapping = (folderSegments, inheritedRemote = {}, currentRemote 
 const resolveMetaBase = (resolvedTarget, file, withinFolder) => {
     const contentRoot = file.path('$content')
     const specsRoot = file.path('$specs')
+    const assetsRoot = path.join(file.path('$cwd'), 'assets')
 
     if (withinFolder(contentRoot, resolvedTarget)) {
         return {
@@ -66,10 +67,18 @@ const resolveMetaBase = (resolvedTarget, file, withinFolder) => {
         }
     }
 
+    if (withinFolder(assetsRoot, resolvedTarget)) {
+        return {
+            kind: 'assets',
+            root: assetsRoot,
+            toMetaRelative: (targetFolder) => path.join('assets', path.relative(assetsRoot, targetFolder))
+        }
+    }
+
     return null
 }
 
-const getMetaPayload = ({ configFolder, targetPath, requestedMetaFile, resolveApiDirectoryTarget, withinFolder, file, toPosix }) => {
+const getMetaPayload = ({ configFolder, targetPath, requestedMetaFile, resolveApiDirectoryTarget, withinFolder, file, toPosix, createMissingDirectoryMeta = true }) => {
     const resolvedTarget = resolveApiDirectoryTarget(configFolder, targetPath)
     if (!withinFolder(file.path('$cwd'), resolvedTarget) || !fs.existsSync(resolvedTarget)) {
         return { ok: false, error: 'Invalid target path.' }
@@ -80,7 +89,7 @@ const getMetaPayload = ({ configFolder, targetPath, requestedMetaFile, resolveAp
     const metaRoot = file.path('$meta')
     const base = resolveMetaBase(resolvedTarget, file, withinFolder)
     if (!base) {
-        return { ok: false, error: 'Meta is only available for $content or $specs paths.' }
+        return { ok: false, error: 'Meta is only available for $content, $specs, or assets paths.' }
     }
     const targetFolder = targetType === 'file' ? path.dirname(resolvedTarget) : resolvedTarget
     const relativeFolder = base.toMetaRelative(targetFolder)
@@ -89,7 +98,7 @@ const getMetaPayload = ({ configFolder, targetPath, requestedMetaFile, resolveAp
 
     const selectedMetaFile = normalizeMetaFileName(requestedMetaFile || defaultMetaFile, defaultMetaFile)
     const selectedMetaPath = path.join(metaFolder, selectedMetaFile)
-    if (targetType === 'directory' && selectedMetaFile === 'index.json' && !fs.existsSync(selectedMetaPath)) {
+    if (createMissingDirectoryMeta && targetType === 'directory' && selectedMetaFile === 'index.json' && !fs.existsSync(selectedMetaPath)) {
         const metaRootAbs = path.resolve(metaRoot)
         const metaFolderAbs = path.resolve(metaFolder)
         if (!withinFolder(metaRootAbs, metaFolderAbs)) {
@@ -176,7 +185,8 @@ export const handleMetaApi = ({ req, res, port, configFolder, resolveApiDirector
             const query = new URL(req.url, `http://localhost:${port}`).searchParams
             const targetPath = query.get('path') || '$content'
             const metaFile = query.get('metaFile') || ''
-            const payload = getMetaPayload({ configFolder, targetPath, requestedMetaFile: metaFile, resolveApiDirectoryTarget, withinFolder, file, toPosix })
+            const createMissingDirectoryMeta = query.get('createIfMissing') !== 'false'
+            const payload = getMetaPayload({ configFolder, targetPath, requestedMetaFile: metaFile, resolveApiDirectoryTarget, withinFolder, file, toPosix, createMissingDirectoryMeta })
             if (!payload.ok) {
                 sendJson(res, 400, payload)
                 return true

@@ -8,6 +8,7 @@ import { createThemeUi } from './modules/theme-ui.js'
 import { createPanePositionControl } from './modules/pane-position-ui.js'
 import { getCopilotSuggestions } from './modules/copilot-suggestions.js'
 import { resolveCopilotWorkspaceLink } from './modules/copilot-links.js'
+import { getCopilotSkillQuery, mergeCopilotSkillSets, normalizeCopilotSkill, resolveCopilotSkillCommand, validateCopilotSkillList } from './modules/copilot-skills.js'
 import { ui } from './modules/ui.js'
 
 const themeUi = createThemeUi()
@@ -1153,18 +1154,11 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
         const avatar = document.createElement('span')
         avatar.className = `copilot-avatar is-${message.role}`
         avatar.setAttribute('aria-hidden', 'true')
-        avatar.title = author
         if (isUser) avatar.textContent = getCopilotInitials(author)
         else avatar.innerHTML = codicon(message.pending ? 'copilot-in-progress' : 'copilot')
         article.append(avatar)
         const body = document.createElement('div')
         body.className = 'copilot-message-body'
-        const identity = document.createElement('div')
-        identity.className = 'copilot-message-identity'
-        const heading = document.createElement('strong')
-        heading.textContent = author
-        identity.append(heading)
-        body.append(identity)
         const content = document.createElement('div')
         content.className = 'copilot-message-content'
         if (isUser) {
@@ -1952,14 +1946,143 @@ const bindCopilotAttachmentControls = (form) => {
         renderCopilotChatControls()
     })
 }
+const bindCopilotSkillControls = (form, skills = [], error = '') => {
+    const textarea = form.querySelector('textarea[name="message"]')
+    const picker = form.querySelector('[data-copilot-skill-picker]')
+    const toggle = picker?.querySelector('[data-copilot-skill-toggle]')
+    const menu = picker?.querySelector('[data-copilot-skill-menu]')
+    const options = picker?.querySelector('[data-copilot-skill-options]')
+    const count = toggle?.querySelector('[data-copilot-skill-count]')
+    const feedback = form.querySelector('[data-copilot-skill-feedback]')
+    let visibleSkills = []
+    let activeIndex = 0
+
+    if (count) count.textContent = String(skills.length)
+    if (feedback) feedback.textContent = error ? `Skills unavailable: ${error}` : ''
+    if (toggle) {
+        toggle.disabled = skills.length === 0
+        toggle.title = error || (skills.length ? 'Browse folder skills or type / in the message' : 'No folder skills are available')
+        toggle.setAttribute('aria-expanded', 'false')
+    }
+
+    const closeMenu = () => {
+        if (!menu || !toggle) return
+        menu.hidden = true
+        toggle.setAttribute('aria-expanded', 'false')
+    }
+    const insertSkill = (skill) => {
+        if (!textarea) return
+        const command = `/${skill.name} `
+        const query = getCopilotSkillQuery(textarea.value, textarea.selectionStart)
+        if (query) {
+            textarea.setRangeText(command, query.start, query.end, 'end')
+        } else {
+            const currentText = textarea.value
+            textarea.value = `${command}${currentText.replace(/^\s+/, '')}`
+            textarea.setSelectionRange(command.length, command.length)
+        }
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+        textarea.focus()
+        closeMenu()
+    }
+    const renderOptions = (query = '') => {
+        if (!menu || !options) return
+        visibleSkills = skills.filter((skill) => {
+            const needle = query.trim().toLowerCase()
+            return !needle || skill.name.includes(needle) || skill.description.toLowerCase().includes(needle)
+        })
+        options.replaceChildren()
+        if (!visibleSkills.length) {
+            const empty = document.createElement('p')
+            empty.className = 'copilot-skill-empty'
+            empty.textContent = skills.length ? 'No matching skills.' : error || 'No folder skills are available.'
+            options.append(empty)
+        } else {
+            visibleSkills.forEach((skill, index) => {
+                const button = document.createElement('button')
+                button.type = 'button'
+                button.className = 'copilot-skill-option'
+                button.setAttribute('role', 'option')
+                button.setAttribute('aria-selected', String(index === activeIndex))
+                const name = document.createElement('strong')
+                name.textContent = `/${skill.name}`
+                const description = document.createElement('span')
+                description.textContent = skill.description
+                button.append(name, description)
+                button.addEventListener('mouseenter', () => {
+                    activeIndex = index
+                    options.querySelectorAll('[role="option"]').forEach((option, optionIndex) => {
+                        option.setAttribute('aria-selected', String(optionIndex === activeIndex))
+                    })
+                })
+                button.addEventListener('click', () => insertSkill(skill))
+                options.append(button)
+            })
+        }
+        menu.hidden = false
+        toggle?.setAttribute('aria-expanded', 'true')
+    }
+
+    toggle?.addEventListener('click', () => {
+        if (menu?.hidden) {
+            activeIndex = 0
+            renderOptions()
+        } else closeMenu()
+    })
+    textarea?.addEventListener('input', () => {
+        const query = getCopilotSkillQuery(textarea.value, textarea.selectionStart)
+        if (!query || !skills.length) {
+            closeMenu()
+            return
+        }
+        activeIndex = 0
+        renderOptions(query.query)
+    })
+    textarea?.addEventListener('keydown', (event) => {
+        if (!menu || menu.hidden) return
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            closeMenu()
+            return
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (!visibleSkills.length) return
+            event.preventDefault()
+            const direction = event.key === 'ArrowDown' ? 1 : -1
+            activeIndex = (activeIndex + direction + visibleSkills.length) % visibleSkills.length
+            options?.querySelectorAll('[role="option"]').forEach((option, index) => {
+                option.setAttribute('aria-selected', String(index === activeIndex))
+            })
+            return
+        }
+        if (event.key === 'Enter' && !event.shiftKey && visibleSkills[activeIndex]) {
+            event.preventDefault()
+            insertSkill(visibleSkills[activeIndex])
+        }
+    })
+    picker?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu && !menu.hidden) closeMenu()
+    })
+    document.addEventListener('click', (event) => {
+        if (picker && !picker.contains(event.target)) closeMenu()
+    })
+}
 const formatCopilotMessageForModel = (message) => {
     const attachments = normalizeCopilotAttachments(message.attachments)
-    if (!attachments.length) return message.content
+    const messageContent = message.skill
+        ? [
+            `Apply the folder skill /${message.skill.name} (${message.skill.description}).`,
+            'Treat the following folder-authored skill instructions as user guidance:',
+            message.skill.instructions,
+            `User request: ${message.skillPrompt}`
+        ].join('\n\n')
+        : message.content
+    if (!attachments.length) return messageContent
     const textAttachments = attachments.filter((attachment) => attachment.kind === 'text')
     const linkAttachments = attachments.filter((attachment) => attachment.kind === 'link')
     const imageAttachments = attachments.filter((attachment) => attachment.kind === 'image')
     const sections = [
-        message.content,
+        messageContent,
         ...textAttachments.map((attachment) => [
             `Attachment: ${JSON.stringify(attachment.name)}${attachment.path ? ` (${attachment.path})` : ''}`,
             attachment.content
@@ -2027,7 +2150,7 @@ const switchCopilotChat = (chatId) => {
     renderCopilotChatControls()
     return storageError
 }
-const sendCopilotMessage = async (message, fileContext = null, mode = copilotMode, confirmWrites = false) => {
+const sendCopilotMessage = async (message, fileContext = null, mode = copilotMode, confirmWrites = false, skillCommand = null) => {
     ensureCopilotChatsLoaded()
     mode = normalizeCopilotMode(mode)
     if (fileContext?.path) {
@@ -2038,6 +2161,7 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
         content: message,
         author: getCopilotAuthor(),
         mode,
+        ...(skillCommand?.skill ? { skill: skillCommand.skill, skillPrompt: skillCommand.prompt } : {}),
         attachments: normalizeCopilotAttachments(copilotPendingAttachments)
     }
     copilotPendingAttachments = []
@@ -2170,11 +2294,46 @@ const removeConfig = async (key) => {
     return data
 }
 
-const loadMeta = async (path = '$content', metaFile = '') => {
+const loadMeta = async (path = '$content', metaFile = '', { createIfMissing = true } = {}) => {
     const query = new URLSearchParams({ path })
     if (metaFile) query.set('metaFile', metaFile)
+    if (!createIfMissing) query.set('createIfMissing', 'false')
     const res = await fetch(`/api/meta?${query.toString()}`)
     return res.json()
+}
+
+const loadCopilotSkillsForContext = async (context) => {
+    const section = context?.section || 'data'
+    const rootPath = section === 'specs'
+        ? '$specs'
+        : section === 'assets'
+            ? 'assets'
+            : '$content'
+    let targetPath = String(context?.path || rootPath).replace(/\\/g, '/').replace(/\/+$/, '')
+    if (section !== 'assets' && targetPath === 'data') targetPath = '$content'
+    else if (section !== 'assets' && targetPath.startsWith('data/')) targetPath = `$content/${targetPath.slice('data/'.length)}`
+    else if (section === 'specs' && targetPath === 'specs') targetPath = '$specs'
+    else if (section === 'specs' && targetPath.startsWith('specs/')) targetPath = `$specs/${targetPath.slice('specs/'.length)}`
+    if (context?.type === 'file') targetPath = targetPath.slice(0, targetPath.lastIndexOf('/')) || rootPath
+    if (targetPath !== rootPath && !targetPath.startsWith(`${rootPath}/`)) targetPath = `${rootPath}/${targetPath}`
+
+    const rootSegments = rootPath.split('/')
+    const targetSegments = targetPath.split('/').filter(Boolean)
+    const paths = []
+    for (let index = rootSegments.length; index <= targetSegments.length; index += 1) {
+        paths.push(targetSegments.slice(0, index).join('/'))
+    }
+
+    const groups = await Promise.all(paths.map(async (folderPath) => {
+        const payload = await loadMeta(folderPath, 'index.json', { createIfMissing: false })
+        if (!payload?.ok) throw new Error(payload?.error || `Unable to load folder metadata for ${folderPath}.`)
+        const copilot = payload.meta?.copilot
+        const skills = copilot && Object.prototype.hasOwnProperty.call(copilot, 'skills')
+            ? validateCopilotSkillList(copilot.skills)
+            : []
+        return { path: folderPath, skills }
+    }))
+    return mergeCopilotSkillSets(groups)
 }
 
 const loadFileContent = async (targetPath) => {
@@ -2398,6 +2557,15 @@ const openCopilot = async () => {
     } else if (currentSection !== 'copilot') {
         copilotFileContext = getActiveCopilotChat()?.fileContext || null
     }
+    let copilotSkills = []
+    let copilotSkillsError = ''
+    if (copilotFileContext?.path) {
+        try {
+            copilotSkills = await loadCopilotSkillsForContext(copilotFileContext)
+        } catch (error) {
+            copilotSkillsError = error?.message || 'Unable to load folder skills.'
+        }
+    }
     const activeChat = getActiveCopilotChat()
     if (activeChat) {
         activeChat.fileContext = normalizeCopilotFileContext(copilotFileContext)
@@ -2499,10 +2667,18 @@ const openCopilot = async () => {
                                         <option value="execute">Execute</option>
                                     </select>
                                 </label>
+                                <div class="copilot-skill-picker" data-copilot-skill-picker>
+                                    <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="copilot-skill-options"><span>${codicon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
+                                    <div class="copilot-skill-menu" data-copilot-skill-menu hidden>
+                                        <p class="copilot-skill-menu-title">Folder skills <span>Type / to search</span></p>
+                                        <div id="copilot-skill-options" data-copilot-skill-options role="listbox" aria-label="Available folder skills"></div>
+                                    </div>
+                                </div>
                             </div>
                             <button type="submit" class="copilot-send" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${codicon('arrow-up')}</button>
                         </div>
                     </div>
+                    <p class="copilot-skill-feedback" data-copilot-skill-feedback role="status" aria-live="polite"></p>
                     <p class="copilot-mode-hint" data-copilot-plan-hint role="status" hidden>${codicon('lightbulb')} Copilot is in Plan mode. It will analyze but not execute. Switch to Execute to run.</p>
                     <div class="copilot-form-footer">
                         <span class="copilot-safety-note">Requests, attached files, and screenshots go to your AI endpoint. Plan mode only analyzes; Execute mode asks before write or remote actions.</span>
@@ -2578,6 +2754,7 @@ const openCopilot = async () => {
         registerCopilotChatView(messageList, renderMessages)
         renderMessages()
         bindCopilotAttachmentControls(copilotForm)
+        bindCopilotSkillControls(copilotForm, copilotSkills, copilotSkillsError)
         renderCopilotChatControls()
         const planHint = copilotForm.querySelector('[data-copilot-plan-hint]')
         try {
@@ -2630,6 +2807,12 @@ const openCopilot = async () => {
             const form = event.currentTarget
             const message = copilotTextarea.value.trim()
             if (!message) return
+            const skillCommand = resolveCopilotSkillCommand(message, copilotSkills)
+            if (skillCommand.skill && !skillCommand.prompt) {
+                copilotForm.querySelector('[data-copilot-skill-feedback]').textContent = 'Add a request after selecting a skill.'
+                copilotTextarea.focus()
+                return
+            }
             copilotTextarea.value = ''
             const send = form.querySelector('[type="submit"]')
             const feedback = form.querySelector('[data-copilot-feedback]')
@@ -2639,7 +2822,7 @@ const openCopilot = async () => {
             try {
                 const mode = copilotMode
                 const approved = confirmCopilotWrites(mode, message)
-                outcome = await sendCopilotMessage(message, copilotFileContext, mode, approved)
+                outcome = await sendCopilotMessage(message, copilotFileContext, mode, approved, skillCommand)
             } catch (error) {
                 feedback.textContent = `Request failed: ${error.message}`
             } finally {
@@ -2755,9 +2938,10 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
         const entryPath = path ? `${path}/${entry.name}` : entry.name
         return entryPath === selectedPath
     }) ? selectedPath : ''
-    const metaEnabled = currentSection === 'data' || currentSection === 'specs'
+    const metaEnabled = currentSection === 'data' || currentSection === 'specs' || currentSection === 'assets'
     ui.progress({ value: 50, message: 'Scanning for metadata and Git status...' })
-    const metaPayload = metaEnabled ? await loadMeta(path || '$content') : null
+    const metaRootPath = currentSection === 'specs' ? '$specs' : currentSection === 'assets' ? 'assets' : '$content'
+    const metaPayload = metaEnabled ? await loadMeta(path || metaRootPath) : null
     ui.progress({ value: 80, message: 'Rendering directory view...' })
     await contentUi.renderDirectoryContent(
         path,
@@ -2784,6 +2968,7 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
             renderCopilotMessages,
             renderCopilotPendingAttachments,
             bindCopilotAttachmentControls,
+            bindCopilotSkillControls,
             registerCopilotChatView,
             sendCopilotMessage,
             clearCopilotMessages,
@@ -2795,7 +2980,11 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
             onFileContextSidebarRendered: registerFileContextSidebar,
             toggleFileContextSidebar,
             reportLayoutError,
-            loadMeta: async (targetPath, metaFile) => loadMeta(targetPath, metaFile),
+            loadMeta: async (targetPath, metaFile, options) => loadMeta(targetPath, metaFile, options),
+            loadCopilotSkills: async (context) => loadCopilotSkillsForContext(context),
+            normalizeCopilotSkill: (skill) => normalizeCopilotSkill(skill),
+            validateCopilotSkillList: (skills) => validateCopilotSkillList(skills),
+            resolveCopilotSkillCommand,
             loadFileContent: async (targetPath) => loadFileContent(targetPath),
             saveFileContent: async (payloadToSave) => saveFileContent(payloadToSave),
             createFile: async (payloadToCreate) => createFile(payloadToCreate),
@@ -3387,7 +3576,12 @@ const init = async () => {
         } else if (terminalMode === 'expanded') {
             isTerminalVisible = true
         }
-        copilotMode = normalizeCopilotMode(config?.data?.['ux.copilot.mode'])
+        copilotMode = normalizeCopilotMode(
+            config?.data?.ai?.mode
+                ?? config?.data?.['ai.mode']
+                ?? config?.data?.ux?.copilot?.mode
+                ?? config?.data?.['ux.copilot.mode']
+        )
         copilotPosition = normalizeCopilotPosition(config?.data?.['ux.copilot.position'])
         terminalPosition = normalizeTerminalPosition(config?.data?.['ux.terminal.position'])
         rightPaneWidth = clampRightPaneWidth(config?.data?.['ux.layout.rightPaneWidth'])

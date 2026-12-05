@@ -301,20 +301,20 @@ test('Web UX mode writes through config and is restored by the next config read'
         return JSON.parse(res.body)
     }
 
-    await invoke('POST', { key: 'ux.copilot.mode', value: 'execute' })
+    await invoke('POST', { key: 'ai.mode', value: 'execute' })
     const reloaded = await invoke('GET')
-    assert.equal(settings.get('ux.copilot.mode'), 'execute')
-    assert.equal(reloaded.data.ux.copilot.mode, 'execute')
+    assert.equal(settings.get('ai.mode'), 'execute')
+    assert.equal(reloaded.data.ai.mode, 'execute')
     assert.equal(reloads, 2)
 })
 
-test('Copilot mode endpoint persists UX mode for subsequent web sessions', async () => {
+test('Copilot mode endpoint persists ai.mode for subsequent web sessions', async () => {
     let mode
     let reloads = 0
     const settings = {
         reload() { reloads++ },
-        get(key) { return key === 'ux.copilot.mode' ? mode ?? null : null },
-        set(key, value) { if (key === 'ux.copilot.mode') mode = value }
+        get(key) { return key === 'ai.mode' ? mode ?? null : null },
+        set(key, value) { if (key === 'ai.mode') mode = value }
     }
     const invoke = async (method, payload) => {
         const req = new EventEmitter()
