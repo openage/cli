@@ -74,6 +74,7 @@ let currentSelectedPath = ''
 let currentSection = 'overview'
 let currentRoot = 'home'
 let isExplorerVisible = true
+const explorerVisibility = { data: true, specs: true, assets: true, copilot: true }
 let currentEnv = 'prod'
 let currentTenant = ''
 let currentUser = ''
@@ -106,6 +107,9 @@ let copilotChats = []
 let activeCopilotChatId = ''
 let copilotChatsLoaded = false
 let copilotChatsStorageKey = ''
+let copilotPersistenceQueue = Promise.resolve()
+let copilotBackendLoaded = false
+let copilotActiveRequestController = null
 let copilotStorageError = ''
 let copilotPosition = 'middle'
 let copilotMode = 'plan'
@@ -117,6 +121,7 @@ let fileContextSidebar = null
 let fileContextSidebarVisible = true
 let activePaneTool = 'terminal'
 let isTerminalMiddleActive = false
+const abortCopilotRequest = () => copilotActiveRequestController?.abort()
 const copilotAttachmentExtensions = new Set([
     'txt', 'md', 'markdown', 'json', 'jsonc', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
     'html', 'htm', 'css', 'scss', 'less', 'yaml', 'yml', 'xml', 'csv', 'log', 'py',
@@ -139,7 +144,7 @@ const syncActivityBar = () => {
         ['data', 'Data Explorer'],
         ['specs', 'Specs Explorer'],
         ['assets', 'Assets Explorer'],
-        ['copilot', 'Kito'],
+        ['copilot', 'Chat Explorer'],
         ['preferences', 'Preferences']
     ])
     const leftToolActive = (currentSection === 'copilot' && !copilotSetupActive && copilotPosition === 'left')
@@ -147,6 +152,11 @@ const syncActivityBar = () => {
     explorerPane?.classList.toggle('hidden', !isExplorerVisible || leftToolActive)
     appRoot?.classList.toggle('explorer-hidden', !isExplorerVisible && !leftToolActive)
     if (explorerTitle) explorerTitle.textContent = labels.get(currentRoot) || 'Home'
+    explorerPane?.classList.toggle('is-chat-explorer', currentRoot === 'copilot')
+    const chatExplorer = document.querySelector('#copilot-explorer')
+    if (chatExplorer) chatExplorer.hidden = currentRoot !== 'copilot'
+    const pageTitle = document.querySelector('#page-title')
+    if (pageTitle && currentRoot === 'copilot') pageTitle.textContent = 'Chats'
     document.querySelector('#preferences-appearance')?.toggleAttribute('hidden', currentRoot !== 'preferences')
     document.querySelectorAll('.activity-root[data-root]').forEach((button) => {
         const active = button.getAttribute('data-root') === currentRoot
@@ -389,6 +399,17 @@ const saveLayoutPreference = async (key, value) => {
     if (!result?.ok) throw new Error(result?.error || `Unable to save ${key}.`)
 }
 
+const saveExplorerVisibility = (root, visible) => {
+    if (!Object.hasOwn(explorerVisibility, root)) return
+    explorerVisibility[root] = Boolean(visible)
+    isExplorerVisible = Boolean(visible)
+    saveLayoutPreference('ux.layout.explorerVisibility', JSON.stringify(explorerVisibility)).catch(reportLayoutError)
+}
+
+const saveExpandedTreePaths = () => {
+    saveLayoutPreference('ux.layout.expandedTreePaths', JSON.stringify([...expandedTreePaths])).catch(reportLayoutError)
+}
+
 const normalizeCopilotMode = (mode) => mode === 'execute' ? 'execute' : 'plan'
 const updateCopilotModeControl = () => {
     document.querySelectorAll('[data-copilot-mode-select]').forEach((select) => {
@@ -429,8 +450,7 @@ const loadCopilotModeSetting = async () => {
     if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to load Kito mode.')
     return normalizeCopilotMode(result.mode)
 }
-const confirmCopilotWrites = (mode, message = '') => mode !== 'execute'
-    || window.confirm(`Execute mode can write workspace files or perform remote, test, and script actions. Allow those actions for this request?\n\nRequest: ${String(message).slice(0, 1000)}`)
+const confirmCopilotWrites = (mode) => mode === 'execute' || mode === 'plan'
 
 document.addEventListener('change', async (event) => {
     if (!(event.target instanceof HTMLSelectElement)) return
@@ -1186,9 +1206,14 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
     const fragment = document.createDocumentFragment()
     const prompts = []
     const mainCopilotView = host.closest('[data-copilot-view]')
+    const scrollTarget = mainCopilotView?.closest('.main') || host
+    const savedScrollTop = scrollTarget.scrollTop
+    const followOutput = scrollTarget.scrollHeight - scrollTarget.clientHeight - savedScrollTop <= 120
+    const processingPromptIndex = messages.findIndex((message) => message.role === 'assistant' && message.pending) - 1
     for (const [messageIndex, message] of messages.entries()) {
         const article = document.createElement('article')
         article.className = `copilot-message is-${message.role}${message.pending ? ' is-pending' : ''}`
+        if (message.role === 'user' && messageIndex === processingPromptIndex) article.classList.add('is-processing')
         article.dataset.copilotMessageIndex = String(messageIndex)
         article.setAttribute('aria-label', message.role === 'user' ? 'Your message' : 'Kito response')
         if (message.pending) article.setAttribute('aria-busy', 'true')
@@ -1209,8 +1234,8 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
             body.append(content)
             if (Array.isArray(message.attachments) && message.attachments.length) appendCopilotAttachmentList(body, message.attachments)
             prompts.push({ index: messageIndex, content: message.content })
-        } else if (!message.pending) {
-            renderCopilotMarkdown(content, message.content)
+        } else if (!message.pending || message.streamContent) {
+            renderCopilotMarkdown(content, message.pending ? message.streamContent || '' : message.content)
             if (message.mode === 'plan') content.classList.add('copilot-plan-block')
             body.append(content)
             if (message.mode === 'plan' && message.planFirstTask) {
@@ -1248,12 +1273,22 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
             spinner.setAttribute('aria-hidden', 'true')
             spinner.innerHTML = tablerIcon('loading')
             const status = document.createElement('span')
-            status.textContent = 'Kito is working on your request'
+            status.textContent = message.status || 'Thinking'
             const track = document.createElement('span')
             track.className = 'copilot-progress-track'
             track.setAttribute('aria-hidden', 'true')
             track.append(document.createElement('span'))
             progress.append(spinner, status, track)
+            if (copilotActiveRequestController) {
+                const stop = document.createElement('button')
+                stop.type = 'button'
+                stop.className = 'copilot-progress-stop'
+                stop.setAttribute('aria-label', 'Stop response')
+                stop.title = 'Stop response'
+                stop.innerHTML = tablerIcon('stop-circle')
+                stop.addEventListener('click', abortCopilotRequest)
+                progress.append(stop)
+            }
             body.append(progress)
         }
         article.append(body)
@@ -1316,11 +1351,10 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
             scrollTarget.addEventListener('scroll', () => updateCopilotPromptRail(host, promptRail), { passive: true })
         }
     }
-    if (mainCopilotView) {
-        requestAnimationFrame(() => mainCopilotView.querySelector('[data-copilot-form]')?.scrollIntoView({ behavior: 'smooth', block: 'end' }))
-    } else {
-        host.scrollTop = host.scrollHeight
-    }
+    requestAnimationFrame(() => {
+        if (followOutput) scrollTarget.scrollTop = scrollTarget.scrollHeight
+        else scrollTarget.scrollTop = savedScrollTop
+    })
     updateCopilotPromptRail(host, promptRail)
 }
 const getCopilotStorageKey = () => {
@@ -1389,13 +1423,20 @@ const normalizeCopilotAttachments = (attachments) => {
     return normalized
 }
 const normalizeCopilotMessages = (messages) => (Array.isArray(messages) ? messages : [])
-    .filter((message) => message && (message.role === 'user' || message.role === 'assistant'))
+    .filter((message) => message && (message.role === 'user' || message.role === 'assistant')
+        && !(message.role === 'assistant' && (message.content === 'The previous request was interrupted before it completed. Send another message to continue.' || message.pending && !message.streamContent)))
     .map((message) => {
         const normalized = {
             role: message.role,
-            content: message.pending
-                ? 'The previous request was interrupted before it completed. Send another message to continue.'
-                : String(message.content ?? '')
+            content: message.pending ? String(message.streamContent || '') : String(message.content ?? '')
+        }
+        if (message.mode === 'plan' || message.mode === 'execute') normalized.mode = message.mode
+        if (message.usage && typeof message.usage === 'object') {
+            normalized.usage = {
+                promptTokens: Number(message.usage.promptTokens) || 0,
+                completionTokens: Number(message.usage.completionTokens) || 0,
+                totalTokens: Number(message.usage.totalTokens) || 0
+            }
         }
         if (message.role === 'user') {
             normalized.author = typeof message.author === 'string' && message.author.trim()
@@ -1446,6 +1487,7 @@ const createCopilotChatSession = (fileContext = null) => {
         title: 'New chat',
         createdAt: now,
         updatedAt: now,
+        tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         fileContext: normalizeCopilotFileContext(fileContext),
         fileContextDismissedPath: '',
         messages: []
@@ -1467,6 +1509,15 @@ const persistCopilotChats = () => {
         activeChat.fileContextDismissedPath = copilotFileContextDismissedPath
         activeChat.title = getCopilotChatTitle(copilotMessages)
         activeChat.updatedAt = new Date().toISOString()
+        activeChat.tokenUsage = copilotMessages.reduce((usage, message) => {
+            const item = message.role === 'assistant' ? message.usage : null
+            if (item) {
+                usage.promptTokens += Number(item.promptTokens) || 0
+                usage.completionTokens += Number(item.completionTokens) || 0
+                usage.totalTokens += Number(item.totalTokens) || 0
+            }
+            return usage
+        }, { promptTokens: 0, completionTokens: 0, totalTokens: 0 })
     }
     copilotChats.sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)))
     const payload = {
@@ -1477,22 +1528,31 @@ const persistCopilotChats = () => {
             title: chat.title,
             createdAt: chat.createdAt,
             updatedAt: chat.updatedAt,
+            tokenUsage: chat.tokenUsage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
             fileContext: normalizeCopilotFileContext(chat.fileContext),
             fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath : '',
             messages: normalizeCopilotMessages(chat.messages)
         }))
     }
-    try {
-        localStorage.setItem(copilotChatsStorageKey, JSON.stringify(payload))
-        copilotStorageError = ''
-        return ''
-    } catch (error) {
-        copilotStorageError = error?.name === 'QuotaExceededError'
-            ? 'Browser storage is full; chat history could not be saved.'
-            : 'Chat history could not be saved in this browser.'
-        console.error(copilotStorageError, error)
-        return copilotStorageError
+    try { localStorage.setItem(copilotChatsStorageKey, JSON.stringify(payload)) } catch (error) {
+        console.warn('Local browser chat history could not be saved; the workspace copy will still be updated.', error)
     }
+    copilotStorageError = ''
+    copilotPersistenceQueue = copilotPersistenceQueue.then(async () => {
+            const response = await fetch('/api/copilot/chats', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            const result = await response.json()
+            if (!response.ok || !result.ok) throw new Error(result.error || 'Chat history could not be saved to the workspace.')
+            copilotStorageError = ''
+            renderCopilotChatControls()
+        }).catch((error) => {
+            copilotStorageError = error.message || 'Chat history could not be saved to the workspace.'
+            renderCopilotChatControls()
+        })
+    return ''
 }
 const ensureCopilotChatsLoaded = () => {
     const storageKey = getCopilotStorageKey()
@@ -1519,6 +1579,11 @@ const ensureCopilotChatsLoaded = () => {
                     title: typeof chat.title === 'string' ? chat.title.slice(0, 100) : 'New chat',
                     createdAt: typeof chat.createdAt === 'string' ? chat.createdAt : new Date().toISOString(),
                     updatedAt: typeof chat.updatedAt === 'string' ? chat.updatedAt : new Date().toISOString(),
+                    tokenUsage: chat.tokenUsage && typeof chat.tokenUsage === 'object' ? {
+                        promptTokens: Number(chat.tokenUsage.promptTokens) || 0,
+                        completionTokens: Number(chat.tokenUsage.completionTokens) || 0,
+                        totalTokens: Number(chat.tokenUsage.totalTokens) || 0
+                    } : { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
                     fileContext: normalizeCopilotFileContext(chat.fileContext),
                     fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath : '',
                     messages: normalizeCopilotMessages(chat.messages)
@@ -1543,7 +1608,49 @@ const ensureCopilotChatsLoaded = () => {
     copilotFileContext = activeChat?.fileContext || null
     try { copilotFileContextDismissedPath = localStorage.getItem('oa.copilot.dismissedFileContext') || activeChat?.fileContextDismissedPath || '' } catch { copilotFileContextDismissedPath = activeChat?.fileContextDismissedPath || '' }
 }
+const loadBackendCopilotChats = async () => {
+    if (copilotBackendLoaded) return
+    copilotBackendLoaded = true
+    try {
+        const response = await fetch('/api/copilot/chats')
+        const result = await response.json()
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Chat history could not be loaded from the workspace.')
+        if (Array.isArray(result.chats) && result.chats.length) {
+            copilotChats = result.chats.filter((chat) => chat && typeof chat.id === 'string' && Array.isArray(chat.messages))
+                .map((chat) => ({
+                    id: chat.id,
+                    title: String(chat.title || 'New chat').slice(0, 100),
+                    createdAt: String(chat.createdAt || new Date().toISOString()),
+                    updatedAt: String(chat.updatedAt || new Date().toISOString()),
+                    tokenUsage: chat.tokenUsage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+                    fileContext: normalizeCopilotFileContext(chat.fileContext),
+                    fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath : '',
+                    messages: normalizeCopilotMessages(chat.messages)
+                })).sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)))
+            activeCopilotChatId = copilotChats.some((chat) => chat.id === result.activeId)
+                ? result.activeId
+                : copilotChats[0].id
+            const activeChat = getActiveCopilotChat()
+            copilotMessages = activeChat?.messages || []
+            copilotFileContext = activeChat?.fileContext || null
+            copilotFileContextDismissedPath = activeChat?.fileContextDismissedPath || ''
+            try { localStorage.setItem('oa.copilot.dismissedFileContext', copilotFileContextDismissedPath) } catch { /* backend history remains authoritative */ }
+        } else if (copilotChats.length) {
+            persistCopilotChats()
+        } else {
+            copilotChats = [createCopilotChatSession()]
+            activeCopilotChatId = copilotChats[0].id
+            copilotMessages = copilotChats[0].messages
+            persistCopilotChats()
+        }
+        copilotStorageError = ''
+    } catch (error) {
+        copilotBackendLoaded = false
+        copilotStorageError = error.message || 'Chat history could not be loaded from the workspace.'
+    }
+}
 const renderCopilotChatControls = () => {
+    renderCopilotExplorer()
     const chatSelect = mainContent.querySelector('[data-copilot-chat-select]')
     if (!chatSelect) return
     const sortedChats = [...copilotChats].sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)))
@@ -1566,6 +1673,38 @@ const renderCopilotChatControls = () => {
         storageFeedback.textContent = copilotStorageError
         storageFeedback.hidden = !copilotStorageError
     }
+}
+const renderCopilotExplorer = () => {
+    const host = document.querySelector('[data-copilot-chat-list]')
+    if (!host) return
+    const requestPending = copilotMessages.some((message) => message.pending)
+    const fragment = document.createDocumentFragment()
+    const sortedChats = [...copilotChats].sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)))
+    for (const chat of sortedChats) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = `copilot-explorer-chat${chat.id === activeCopilotChatId ? ' is-active' : ''}`
+        button.disabled = requestPending && chat.id !== activeCopilotChatId
+        button.setAttribute('aria-current', chat.id === activeCopilotChatId ? 'page' : 'false')
+        const title = document.createElement('span')
+        title.className = 'copilot-explorer-chat-title'
+        title.textContent = chat.title || 'New chat'
+        const details = document.createElement('span')
+        details.className = 'copilot-explorer-chat-details'
+        const date = new Date(chat.updatedAt)
+        const usage = Number(chat.tokenUsage?.totalTokens) || 0
+        details.textContent = `${Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString()} · ${usage.toLocaleString()} tokens`
+        button.append(title, details)
+        button.addEventListener('click', () => {
+            const feedback = mainContent.querySelector('[data-copilot-feedback]')
+            const error = switchCopilotChat(chat.id)
+            if (feedback) feedback.textContent = error || ''
+            renderCopilotExplorer()
+        })
+        fragment.append(button)
+    }
+    host.replaceChildren(fragment)
+    document.querySelector('[data-copilot-explorer-new]')?.toggleAttribute('disabled', requestPending)
 }
 const getCopilotAttachmentSize = (attachments) => attachments.reduce((total, attachment) => total + attachment.size, 0)
 const reportCopilotAttachmentFeedback = (message) => {
@@ -2292,13 +2431,15 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
         .filter((item) => !item.pending)
         .slice(-12)
         .map(serializeCopilotMessageForModel)
-    const pendingMessage = { role: 'assistant', content: 'Working on your request…', pending: true, mode }
+    const pendingMessage = { role: 'assistant', content: '', streamContent: '', status: 'Thinking', pending: true, mode }
+    const requestController = new AbortController()
+    copilotActiveRequestController = requestController
     copilotMessages.push(userMessage, pendingMessage)
     let storageError = persistCopilotChats()
-    renderCopilotChatControls()
-    renderCopilotChatViews()
     let outcome = { ok: false, error: 'Copilot request failed.' }
     try {
+        renderCopilotChatControls()
+        renderCopilotChatViews()
         const requestMessage = [
             fileContext?.path ? `The user has this workspace ${fileContext.type === 'directory' ? 'folder' : 'file'} open: ${JSON.stringify(fileContext.path)}. Use it as the default workspace context when relevant.` : '',
             `User message: ${formatCopilotMessageForModel(userMessage)}`
@@ -2306,13 +2447,46 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
         const response = await fetch('/api/copilot/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: requestMessage, messages: previousMessages, images: getCopilotImagesForModel(userMessage), mode, confirmWrites })
+            body: JSON.stringify({ message: requestMessage, messages: previousMessages, images: getCopilotImagesForModel(userMessage), mode, confirmWrites, stream: true }),
+            signal: requestController.signal
         })
-        const result = await response.json()
+        let result
+        if (response.body?.getReader && response.headers.get('content-type')?.includes('text/event-stream')) {
+            const reader = response.body.getReader()
+            const decoder = new TextDecoder()
+            let buffer = ''
+            let eventName = ''
+            let donePayload = null
+            const handleLine = (line) => {
+                if (line.startsWith('event:')) { eventName = line.slice(6).trim(); return }
+                if (!line.startsWith('data:')) return
+                let data
+                try { data = JSON.parse(line.slice(5).trim()) } catch { return }
+                if (eventName === 'status') pendingMessage.status = data.status || 'Thinking'
+                if (eventName === 'delta') pendingMessage.streamContent += data.text || ''
+                if (eventName === 'done') donePayload = data
+                if (eventName === 'error') throw new Error(data.error || 'Copilot request failed.')
+                renderCopilotChatViews()
+            }
+            while (true) {
+                const { value, done } = await reader.read()
+                buffer += decoder.decode(value || new Uint8Array(), { stream: !done })
+                const lines = buffer.split(/\r?\n/)
+                buffer = lines.pop() || ''
+                for (const line of lines) {
+                    if (!line) eventName = ''
+                    else handleLine(line)
+                }
+                if (done) break
+            }
+            if (buffer) handleLine(buffer)
+            result = donePayload
+        } else result = await response.json()
         if (!response.ok || !result.ok) throw new Error(result.error || 'Copilot request failed.')
         pendingMessage.content = result.reply
         pendingMessage.actions = result.actions
         pendingMessage.mode = mode
+        pendingMessage.usage = result.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
         pendingMessage.planFirstTask = mode === 'plan' ? getCopilotPlanFirstTask(result.reply) : ''
         pendingMessage.fileContext = copilotFileContext
         outcome = {
@@ -2321,13 +2495,19 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
             writeActionsBlocked: result.actions?.some((action) => action.requiresConfirmation && action.result?.ok === false) || false
         }
     } catch (error) {
-        pendingMessage.content = `Request failed: ${error.message}`
-        outcome = {
-            ok: false,
-            error: error.message,
-            setupError: /AI endpoint returned HTTP (401|403)/i.test(error.message) ? error.message : ''
+        if (requestController.signal.aborted) {
+            pendingMessage.content = pendingMessage.streamContent || 'Request canceled.'
+            outcome = { ok: false, cancelled: true }
+        } else {
+            pendingMessage.content = `Request failed: ${error.message}`
+            outcome = {
+                ok: false,
+                error: error.message,
+                setupError: /AI endpoint returned HTTP (401|403)/i.test(error.message) ? error.message : ''
+            }
         }
     } finally {
+        if (copilotActiveRequestController === requestController) copilotActiveRequestController = null
         pendingMessage.pending = false
         storageError = persistCopilotChats() || storageError
         outcome.storageError = storageError
@@ -2375,6 +2555,11 @@ const loadDirectoryEntries = async (path = '') => {
 }
 
 const CONFIG_LOAD_TIMEOUT_MS = 10000
+const readConfigPath = (config, key) => {
+    const flatValue = config?.data?.[key]
+    if (flatValue !== undefined) return flatValue
+    return key.split('.').reduce((value, part) => value?.[part], config?.data)
+}
 const loadConfig = async () => {
     const controller = new window.AbortController()
     const timeout = setTimeout(() => controller.abort(), CONFIG_LOAD_TIMEOUT_MS)
@@ -2859,7 +3044,7 @@ const openQuickOpenFile = async (path) => {
     const section = path.startsWith('$specs/') ? 'specs' : path.startsWith('assets/') ? 'assets' : 'data'
     const parentPath = path.slice(0, path.lastIndexOf('/')) || getRootPathForSection(section)
     currentRoot = section
-    isExplorerVisible = true
+    saveExplorerVisibility(section, true)
     syncActivityBar()
     await openDirectory(parentPath, section, path)
     await renderDirectoryNav(parentPath, section)
@@ -3003,11 +3188,12 @@ const renderCopilotSetup = ({ status = {}, error = '' } = {}) => {
 }
 
 const openCopilot = async () => {
-    isExplorerVisible = false
+    isExplorerVisible = explorerVisibility.copilot
     syncActivityBar()
     applyPaneLayout()
     if (!contextLoaded) await loadContext()
     ensureCopilotChatsLoaded()
+    await loadBackendCopilotChats()
     const activeChat = getActiveCopilotChat()
     if (['data', 'specs', 'assets'].includes(currentSection)) {
         const openItem = contentUi?.getOpenWorkspaceContext()
@@ -3057,7 +3243,7 @@ const openCopilot = async () => {
     currentSection = 'copilot'
     currentRoot = 'copilot'
     activePaneTool = 'copilot'
-    isExplorerVisible = false
+    isExplorerVisible = explorerVisibility.copilot
     syncActivityBar()
     applyPaneLayout()
     refreshTerminalTabLabel()
@@ -3234,6 +3420,11 @@ const openCopilot = async () => {
             feedback.textContent = startNewCopilotChat()
             copilotTextarea.focus()
         })
+        document.querySelector('[data-copilot-explorer-new]')?.addEventListener('click', () => {
+            const feedback = copilotForm.querySelector('[data-copilot-feedback]')
+            feedback.textContent = startNewCopilotChat()
+            copilotTextarea.focus()
+        })
         mainContent.querySelector('[data-copilot-chat-select]')?.addEventListener('change', (event) => {
             const feedback = copilotForm.querySelector('[data-copilot-feedback]')
             feedback.textContent = switchCopilotChat(event.currentTarget.value)
@@ -3274,6 +3465,8 @@ const openCopilot = async () => {
                     ? `Completed with ${outcome.model}; unapproved write, remote, test, or script actions were blocked.`
                     : `Completed with ${outcome.model}.`
                 copilotTextarea.focus()
+            } else if (outcome.cancelled) {
+                feedback.textContent = 'Request canceled.'
             } else {
                 feedback.textContent = 'Request failed.'
             }
@@ -3689,6 +3882,7 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
                 } else {
                     expandedTreePaths.add(treePath)
                 }
+                saveExpandedTreePaths()
                 await renderDirectoryNav(currentPath, section, false)
                 return
             }
@@ -3981,7 +4175,9 @@ const init = async () => {
         }
         if (root === currentRoot) {
             if (root === 'copilot') {
-                await openCopilot()
+                saveExplorerVisibility(root, !isExplorerVisible)
+                syncActivityBar()
+                applyPaneLayout()
                 return
             }
             if (root === 'logs') {
@@ -3992,13 +4188,14 @@ const init = async () => {
                 await renderMonitorDashboard()
                 return
             }
-            isExplorerVisible = !isExplorerVisible
+            if (Object.hasOwn(explorerVisibility, root)) saveExplorerVisibility(root, !isExplorerVisible)
+            else isExplorerVisible = !isExplorerVisible
             syncActivityBar()
             applyPaneLayout()
             return
         }
         currentRoot = root
-        isExplorerVisible = true
+        isExplorerVisible = Object.hasOwn(explorerVisibility, root) ? explorerVisibility[root] : true
         syncActivityBar()
         if (root === 'home') {
             await openOverview()
@@ -4035,7 +4232,8 @@ const init = async () => {
     })
     document.querySelector('#quick-open-trigger')?.addEventListener('click', () => openQuickOpen())
     document.querySelector('#explorer-collapse')?.addEventListener('click', () => {
-        isExplorerVisible = false
+        if (Object.hasOwn(explorerVisibility, currentRoot)) saveExplorerVisibility(currentRoot, false)
+        else isExplorerVisible = false
         syncActivityBar()
         applyPaneLayout()
     })
@@ -4083,6 +4281,21 @@ const init = async () => {
         terminalPosition = normalizeTerminalPosition(config?.data?.['ux.terminal.position'])
         rightPaneWidth = clampRightPaneWidth(config?.data?.['ux.layout.rightPaneWidth'])
         fileViewMode = normalizeFileViewMode(config?.data?.['ux.file.viewMode'])
+        let savedExplorerVisibility = readConfigPath(config, 'ux.layout.explorerVisibility')
+        if (typeof savedExplorerVisibility === 'string') {
+            try { savedExplorerVisibility = JSON.parse(savedExplorerVisibility) } catch { savedExplorerVisibility = null }
+        }
+        for (const root of Object.keys(explorerVisibility)) {
+            if (typeof savedExplorerVisibility?.[root] === 'boolean') explorerVisibility[root] = savedExplorerVisibility[root]
+        }
+        let savedExpandedTreePaths = readConfigPath(config, 'ux.layout.expandedTreePaths')
+        if (typeof savedExpandedTreePaths === 'string') {
+            try { savedExpandedTreePaths = JSON.parse(savedExpandedTreePaths) } catch { savedExpandedTreePaths = [] }
+        }
+        if (Array.isArray(savedExpandedTreePaths)) {
+            expandedTreePaths.clear()
+            savedExpandedTreePaths.filter((value) => typeof value === 'string' && value.length <= 1000).forEach((value) => expandedTreePaths.add(value))
+        }
         if (config?.data?.['ux.file.sidebarPosition'] !== 'right') {
             try {
                 await saveLayoutPreference('ux.file.sidebarPosition', 'right')
@@ -4206,7 +4419,9 @@ const init = async () => {
             await renderDirectoryNav('', 'overview')
         }
 
-        isExplorerVisible = !['logs', 'monitor', 'copilot', 'overview'].includes(section)
+        isExplorerVisible = Object.hasOwn(explorerVisibility, section)
+            ? explorerVisibility[section]
+            : !['logs', 'monitor', 'copilot', 'overview'].includes(section)
         syncActivityBar()
         setTerminalVisibility(isTerminalVisible, true)
     }

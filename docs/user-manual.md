@@ -4,6 +4,8 @@ This manual is organized around common tasks in the terminal and the OA web work
 
 ## Before using the web workspace
 
+For a repeatable pre-release browser verification, use the [Web workspace release test cases](./web-release-test-cases.md).
+
 From the workspace root, start the local server:
 
 ```bash

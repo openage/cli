@@ -7,11 +7,15 @@ import path from 'node:path'
 import { handleCopilotApi } from '../web/apis/copilot.js'
 import { handleConfigApi } from '../web/apis/config.js'
 
-const response = () => ({
+const response = () => Object.assign(new EventEmitter(), {
     statusCode: 0,
     body: '',
-    writeHead(code) { this.statusCode = code },
-    end(body) { this.body = body }
+    headersSent: false,
+    writableEnded: false,
+    writeHead(code) { this.statusCode = code; this.headersSent = true },
+    flushHeaders() { this.headersSent = true },
+    write(chunk) { this.body += chunk; this.headersSent = true },
+    end(body = '') { this.body += body; this.writableEnded = true }
 })
 
 const invokeLocalCopilotApi = async ({ url, method = 'POST', payload, headers, ...options }) => {
@@ -255,7 +259,7 @@ test('Copilot API rejects an unsupported mode before calling the turn runner', a
     assert.match(JSON.parse(res.body).error, /must be "plan" or "execute"/)
 })
 
-test('Web UX mode writes through config and is restored by the next config read', async () => {
+test('Web UX mode and explorer visibility write through config and restore on the next read', async () => {
     const values = {}
     let reloads = 0
     const settings = {
@@ -302,12 +306,16 @@ test('Web UX mode writes through config and is restored by the next config read'
     }
 
     const saved = await invoke('POST', { key: 'ai.mode', value: 'execute' })
+    const visibility = JSON.stringify({ data: false, specs: true, assets: false, copilot: true })
+    const savedVisibility = await invoke('POST', { key: 'ux.layout.explorerVisibility', value: visibility, encrypt: false })
     const reloaded = await invoke('GET')
     assert.equal(settings.get('ai.mode'), 'execute')
     assert.match(saved.output, /ai\.mode: "execute"/)
     assert.equal(reloaded.data.ai.mode, 'execute')
     assert.match(reloaded.output, /ai\.mode: "execute"/)
-    assert.equal(reloads, 2)
+    assert.equal(savedVisibility.value, visibility)
+    assert.equal(reloaded.data.ux.layout.explorerVisibility, visibility)
+    assert.equal(reloads, 3)
 })
 
 test('Copilot mode endpoint persists ai.mode for subsequent web sessions', async () => {
@@ -428,4 +436,69 @@ test('Copilot undo endpoint rejects cross-origin requests', async () => {
     })
     assert.equal(result.statusCode, 403)
     assert.equal(result.body.ok, false)
+})
+
+test('Copilot chat API aborts the active turn when the client request is canceled', async () => {
+    const req = new EventEmitter()
+    req.url = '/api/copilot/chat'
+    req.method = 'POST'
+    req.headers = { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }
+    req.socket = { remoteAddress: '::ffff:127.0.0.1' }
+    const res = response()
+    let complete
+    const responseComplete = new Promise((resolve) => { complete = resolve })
+    res.end = (body = '') => {
+        res.body += body
+        res.writableEnded = true
+        complete()
+    }
+    let signalAborted = false
+    process.nextTick(() => {
+        req.emit('data', Buffer.from(JSON.stringify({ message: 'Long request', stream: true })))
+        req.emit('end')
+    })
+    handleCopilotApi({
+        req,
+        res,
+        turnRunner: ({ signal }) => new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => {
+                signalAborted = signal.aborted
+                reject(new Error('Request canceled.'))
+            }, { once: true })
+            setTimeout(() => req.emit('aborted'), 0)
+        })
+    })
+    await responseComplete
+    assert.equal(signalAborted, true)
+    assert.match(res.body, /Request canceled/)
+})
+
+test('Copilot chat history API saves and loads workspace chats and token usage', async (t) => {
+    const chatDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-copilot-chats-'))
+    t.after(() => fs.rmSync(chatDirectory, { recursive: true, force: true }))
+    const chat = {
+        id: 'release-test-chat',
+        title: 'Workspace overview',
+        createdAt: '2026-01-02T03:04:05.000Z',
+        updatedAt: '2026-01-02T03:05:06.000Z',
+        tokenUsage: { promptTokens: 12, completionTokens: 7, totalTokens: 19 },
+        messages: [
+            { role: 'user', content: 'What does the workspace contain?' },
+            { role: 'assistant', content: 'It contains files.', usage: { promptTokens: 12, completionTokens: 7, totalTokens: 19 } }
+        ]
+    }
+    const saved = await invokeLocalCopilotApi({
+        url: '/api/copilot/chats',
+        method: 'PUT',
+        payload: { activeId: chat.id, chats: [chat] },
+        chatDirectory
+    })
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body))
+    assert.equal(saved.body.count, 1)
+    assert.equal(fs.existsSync(path.join(chatDirectory, `${chat.id}.json`)), true)
+
+    const loaded = await invokeLocalCopilotApi({ url: '/api/copilot/chats', method: 'GET', chatDirectory })
+    assert.equal(loaded.statusCode, 200)
+    assert.equal(loaded.body.activeId, chat.id)
+    assert.deepEqual(loaded.body.chats, [{ ...chat, fileContext: null, fileContextDismissedPath: '' }])
 })

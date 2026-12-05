@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 import {
     executeCopilotTool,
     getCopilotMode,
@@ -160,10 +161,11 @@ export const handleCopilotApi = ({
     toolExecutor = executeCopilotTool,
     resolveDataFile = resolveCopilotDataFile,
     getScriptPullTargets = getCopilotScriptPullTargets,
-    undoStore = copilotUndoStore
+    undoStore = copilotUndoStore,
+    chatDirectory = path.resolve(process.env.OA_CWD || process.cwd(), '.ai', 'chats')
 }) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname
-    if (!['/api/copilot/status', '/api/copilot/chat', '/api/copilot/mode', '/api/copilot/undo'].includes(pathname)) return false
+    if (!['/api/copilot/status', '/api/copilot/chat', '/api/copilot/chats', '/api/copilot/mode', '/api/copilot/undo'].includes(pathname)) return false
 
     if (!isLocalRequest(req)) {
         sendJson(res, 403, { ok: false, error: 'Copilot is available only to local workspace requests.' })
@@ -209,6 +211,74 @@ export const handleCopilotApi = ({
                 }
             })
             .catch(() => sendJson(res, 400, { ok: false, error: 'Invalid Copilot undo request.' }))
+        return true
+    }
+
+    if (pathname === '/api/copilot/chats') {
+        if (req.method === 'GET') {
+            try {
+                const indexPath = path.join(chatDirectory, 'index.json')
+                if (!fs.existsSync(indexPath)) {
+                    sendJson(res, 200, { ok: true, activeId: '', chats: [] })
+                    return true
+                }
+                const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'))
+                const chats = (Array.isArray(index.chats) ? index.chats : []).flatMap(({ id } = {}) => {
+                    if (typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id)) return []
+                    const chatPath = path.join(chatDirectory, `${id}.json`)
+                    if (!fs.existsSync(chatPath)) return []
+                    try { return [JSON.parse(fs.readFileSync(chatPath, 'utf8'))] } catch { return [] }
+                })
+                sendJson(res, 200, { ok: true, activeId: typeof index.activeId === 'string' ? index.activeId : '', chats })
+            } catch (error) {
+                sendJson(res, 500, { ok: false, error: `Chat history could not be loaded: ${error.message}` })
+            }
+            return true
+        }
+        if (req.method !== 'PUT') {
+            sendJson(res, 405, { ok: false, error: 'Unsupported Copilot chat history method.' })
+            return true
+        }
+        readJsonBody(req, 12000000).then((payload) => {
+            if (!payload || !Array.isArray(payload.chats) || payload.chats.length > 500) {
+                sendJson(res, 400, { ok: false, error: 'Chat history must contain no more than 500 chats.' })
+                return
+            }
+            const chats = payload.chats.filter((chat) => chat && typeof chat.id === 'string' && /^[\w-]{1,100}$/.test(chat.id)
+                && Array.isArray(chat.messages)).map((chat) => ({
+                id: chat.id,
+                title: String(chat.title || 'New chat').slice(0, 100),
+                createdAt: String(chat.createdAt || new Date().toISOString()),
+                updatedAt: String(chat.updatedAt || new Date().toISOString()),
+                tokenUsage: chat.tokenUsage && typeof chat.tokenUsage === 'object' ? chat.tokenUsage : { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+                fileContext: chat.fileContext || null,
+                fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath.slice(0, 1000) : '',
+                messages: chat.messages.slice(-200)
+            }))
+            try {
+                fs.mkdirSync(chatDirectory, { recursive: true })
+                for (const chat of chats) {
+                    const target = path.join(chatDirectory, `${chat.id}.json`)
+                    const temporary = `${target}.${crypto.randomUUID()}.tmp`
+                    fs.writeFileSync(temporary, JSON.stringify(chat, null, 2), 'utf8')
+                    fs.renameSync(temporary, target)
+                }
+                const keep = new Set(chats.map((chat) => `${chat.id}.json`))
+                for (const entry of fs.readdirSync(chatDirectory, { withFileTypes: true })) {
+                    if (entry.isFile() && entry.name.endsWith('.json') && entry.name !== 'index.json' && !keep.has(entry.name)) {
+                        fs.unlinkSync(path.join(chatDirectory, entry.name))
+                    }
+                }
+                const activeId = chats.some((chat) => chat.id === payload.activeId) ? payload.activeId : chats[0]?.id || ''
+                const indexPath = path.join(chatDirectory, 'index.json')
+                const indexTemporary = `${indexPath}.${crypto.randomUUID()}.tmp`
+                fs.writeFileSync(indexTemporary, JSON.stringify({ version: 1, activeId, chats: chats.map(({ id, title, createdAt, updatedAt, tokenUsage }) => ({ id, title, createdAt, updatedAt, tokenUsage })) }, null, 2), 'utf8')
+                fs.renameSync(indexTemporary, indexPath)
+                sendJson(res, 200, { ok: true, activeId, count: chats.length })
+            } catch (error) {
+                sendJson(res, 500, { ok: false, error: `Chat history could not be saved: ${error.message}` })
+            }
+        }).catch(() => sendJson(res, 400, { ok: false, error: 'Invalid Copilot chat history request.' }))
         return true
     }
 
@@ -264,6 +334,12 @@ export const handleCopilotApi = ({
                 return
             }
             try {
+                const requestController = new AbortController()
+                const abortRequest = () => requestController.abort()
+                req.once('aborted', abortRequest)
+                res.once('close', () => {
+                    if (!res.writableEnded) abortRequest()
+                })
                 const mode = payload.mode === undefined ? 'plan' : payload.mode
                 if (!['plan', 'execute'].includes(mode)) {
                     sendJson(res, 400, { ok: false, error: 'Copilot mode must be "plan" or "execute".' })
@@ -277,6 +353,15 @@ export const handleCopilotApi = ({
                     return
                 }
                 const undoMetadataByArguments = new WeakMap()
+                const streaming = payload.stream === true
+                const sendEvent = (event, data) => {
+                    if (!streaming || res.writableEnded || res.destroyed) return
+                    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+                }
+                if (streaming) {
+                    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+                    res.flushHeaders?.()
+                }
                 const trackedToolExecutor = createTrackedToolExecutor({
                     toolExecutor,
                     resolveDataFile,
@@ -290,17 +375,30 @@ export const handleCopilotApi = ({
                     images,
                     mode,
                     confirmWrites: payload.confirmWrites === true,
-                    toolExecutor: trackedToolExecutor
+                    toolExecutor: trackedToolExecutor,
+                    signal: requestController.signal,
+                    ...(streaming ? {
+                        onStatus: (status) => sendEvent('status', { status }),
+                        onDelta: (text) => sendEvent('delta', { text })
+                    } : {})
                 })
-                sendJson(res, 200, {
+                const responsePayload = {
                     ok: true,
                     reply: result.reply,
                     model: result.model,
                     mode: result.mode || mode,
+                    usage: result.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
                     actions: summarizeActions(result.actions, undoMetadataByArguments)
-                })
+                }
+                if (streaming) {
+                    sendEvent('done', responsePayload)
+                    res.end()
+                } else sendJson(res, 200, responsePayload)
             } catch (error) {
-                sendJson(res, 502, { ok: false, error: error.message || 'Copilot request failed.' })
+                if (res.headersSent && !res.destroyed) {
+                    res.write(`event: error\ndata: ${JSON.stringify({ error: error.message || 'Copilot request failed.' })}\n\n`)
+                    res.end()
+                } else sendJson(res, 502, { ok: false, error: error.message || 'Copilot request failed.' })
             }
         })
         .catch((error) => {

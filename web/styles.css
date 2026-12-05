@@ -568,6 +568,86 @@ body {
     display: none;
 }
 
+.explorer-pane.is-chat-explorer > .nav {
+    display: none;
+}
+
+.copilot-explorer[hidden] {
+    display: none !important;
+}
+
+.copilot-explorer {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.copilot-explorer-heading {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.15rem 0 0.55rem;
+}
+
+.copilot-explorer-heading h3 {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.copilot-explorer-list {
+    display: grid;
+    align-content: start;
+    gap: 0.28rem;
+    min-height: 0;
+    overflow: auto;
+}
+
+.copilot-explorer-chat {
+    display: grid;
+    gap: 0.22rem;
+    min-width: 0;
+    padding: 0.58rem 0.62rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.copilot-explorer-chat:hover,
+.copilot-explorer-chat.is-active {
+    border-color: var(--border);
+    background: var(--surface);
+}
+
+.copilot-explorer-chat:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.copilot-explorer-chat-title {
+    overflow: hidden;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.copilot-explorer-chat-details {
+    color: var(--text-subtle);
+    font-size: 0.65rem;
+}
+
 .explorer-heading {
     min-height: 34px;
     display: flex;
@@ -5419,7 +5499,7 @@ body {
 
 .copilot-message.is-user {
     align-self: flex-end;
-    background: var(--surface-soft);
+    background: transparent;
 }
 
 .copilot-message strong {
@@ -5769,7 +5849,7 @@ body {
     flex: 1;
     min-width: 0;
     min-height: 0;
-    flex-direction: column;
+    flex-direction: row;
     gap: 0.35rem;
 }
 
@@ -5797,6 +5877,10 @@ body {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+}
+
+.copilot-history-layout > .copilot-messages {
+    flex: 1 1 0;
 }
 
 .copilot-view.is-empty .copilot-empty-state,
@@ -5877,6 +5961,7 @@ body {
     flex-direction: row-reverse;
     justify-content: flex-start;
     width: 100%;
+    background: transparent;
 }
 
 .copilot-avatar {
@@ -5912,7 +5997,7 @@ body {
 .copilot-message-body {
     flex: 1;
     min-width: 0;
-    max-width: 860px;
+    /* max-width: 860px; */
     padding: 0.15rem 0;
 }
 
@@ -5923,6 +6008,13 @@ body {
     border: 1px solid var(--border);
     border-radius: 0.55rem;
     background: var(--surface-soft);
+}
+
+.copilot-message.is-processing {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg);
 }
 
 .copilot-message-content {
@@ -6008,7 +6100,7 @@ body {
 
 .copilot-message-progress {
     display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr);
+    grid-template-columns: 1rem minmax(0, 1fr) 1.7rem;
     align-items: center;
     gap: 0.45rem;
     margin-top: 0.55rem;
@@ -6031,11 +6123,35 @@ body {
 }
 
 .copilot-progress-track {
-    grid-column: 2;
+    grid-column: 2 / -1;
     height: 3px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--surface-strong);
+}
+
+.copilot-progress-stop {
+    grid-column: 3;
+    grid-row: 1;
+    display: grid;
+    width: 1.55rem;
+    height: 1.55rem;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.copilot-progress-stop:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.copilot-progress-stop .ui-icon {
+    font-size: 0.8rem;
 }
 
 .copilot-progress-track span {
@@ -6363,6 +6479,18 @@ body {
 
 .copilot-sidebar-history-layout {
     width: 100%;
+    flex-direction: row;
+}
+
+.copilot-sidebar-history-layout > .copilot-sidebar-messages {
+    flex: 1 1 0;
+}
+
+.copilot-sidebar-prompt-rail {
+    flex-basis: 1.15rem;
+    align-self: stretch;
+    position: sticky;
+    top: 0;
 }
 
 .copilot-attachment-list,
