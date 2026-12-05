@@ -238,16 +238,16 @@ export const createTerminalUi = ({
               <h3>${codicon('terminal')} Terminal</h3>
               <div class="terminal-head-actions">
                 <div class="terminal-position-control"><span>Pane</span><div data-terminal-position-control></div></div>
-                <button id="terminal-clear" type="button" class="terminal-clear">${codicon('clear-all')} Clear</button>
+                <button id="terminal-clear" type="button" class="terminal-clear" data-keyboard-shortcut="primary+l">${codicon('clear-all')} Clear</button>
               </div>
             </div>
-            <p class="summary">Shortcuts: Ctrl+Enter run, Ctrl+L clear</p>
+            <p class="summary">Shortcuts: Ctrl/Cmd+Enter run, Ctrl/Cmd+L clear</p>
             <pre id="terminal-output" class="terminal-output"></pre>
             <div class="terminal-bottom">
               <p class="summary">Allowed: pull, push, script, serve, config, context, test</p>
               <form id="terminal-form" class="terminal-form terminal-form-sticky">
                 <input id="terminal-input" class="terminal-input" type="text" value="${escapeHtml(getPendingCommand())}" autocomplete="off" />
-                <button class="terminal-run" type="submit">${codicon('play')} Run</button>
+                <button class="terminal-run" type="submit" data-keyboard-shortcut="primary+enter">${codicon('play')} Run</button>
               </form>
             </div>
           </section>
@@ -269,11 +269,11 @@ export const createTerminalUi = ({
         })
 
         terminalInputEl.addEventListener('keydown', async (event) => {
-            if (event.ctrlKey && event.key.toLowerCase() === 'enter') {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'enter') {
                 event.preventDefault()
                 await run()
             }
-            if (event.ctrlKey && event.key.toLowerCase() === 'l') {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
                 event.preventDefault()
                 clear()
             }

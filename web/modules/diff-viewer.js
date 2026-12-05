@@ -41,9 +41,9 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     host.innerHTML = `
         <section class="diff-viewer" aria-label="File comparison">
           <div class="diff-toolbar" role="toolbar" aria-label="Comparison controls">
-            <button type="button" data-diff-action="previous" aria-label="Previous difference" title="Previous difference (Alt+↑)">${codicon('chevron-up')}</button>
+            <button type="button" data-diff-action="previous" data-keyboard-shortcut="alt+arrowup" aria-label="Previous difference" title="Previous difference">${codicon('chevron-up')}</button>
             <span class="diff-count" data-diff-count aria-live="polite"></span>
-            <button type="button" data-diff-action="next" aria-label="Next difference" title="Next difference (Alt+↓)">${codicon('chevron-down')}</button>
+            <button type="button" data-diff-action="next" data-keyboard-shortcut="alt+arrowdown" aria-label="Next difference" title="Next difference">${codicon('chevron-down')}</button>
             <button type="button" data-diff-action="toggle-only" aria-label="Differences only" title="Show differences only" aria-pressed="false">${codicon('filter')}</button>
             <button type="button" data-diff-action="toggle-whitespace" aria-label="Ignore whitespace" title="Whitespace-only differences are ignored" aria-pressed="true">${codicon('whitespace')}</button>
             <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view">${codicon('split-horizontal')}</button>

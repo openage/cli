@@ -543,14 +543,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                 ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? getFileIcon(entry.name) : codicon('folder')}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>`}
                                 ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor">${codicon('open-preview')}</button>` : ''}
                                 ${!isFile ? `<button type="button" class="copy-btn" data-add-file>${codicon('new-file')} Add File</button><button type="button" class="copy-btn" data-add-folder>${codicon('folder')} Add Folder</button>` : ''}
-                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">${codicon('play')} Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">${codicon('check')} Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button">${codicon('save')} Save</button>` : ''}
+                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">${codicon('play')} Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">${codicon('check')} Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button" data-keyboard-action="save" data-keyboard-shortcut="primary+s">${codicon('save')} Save</button>` : ''}
                                 ${isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-spec-folder-test aria-label="Test folder" title="Test folder" data-tooltip="Test folder" ${activeSpecFiles.length ? '' : 'disabled'}>${codicon('beaker')}</button>` : !isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.primary)}" aria-label="Pull folder" title="Pull folder" data-tooltip="Pull folder">${codicon('cloud-download')}</button><button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.secondary)}" aria-label="Push folder" title="Push folder" data-tooltip="Push folder">${codicon('cloud-upload')}</button>` : ''}
                                 ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && remoteExists === true ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="pull" aria-label="Pull full remote file" title="Pull full remote file" data-tooltip="Pull full remote file">${codicon('cloud-download')}</button>` : ''}
                                 ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="push" aria-label="Push full local file" title="Push full local file" data-tooltip="Push full local file">${codicon('cloud-upload')}</button>` : ''}
                                 ${hasFolderContextSidebar ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-folder-sidebar-toggle aria-label="Hide sidebar" title="Hide sidebar" data-tooltip="Hide sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
                                 ${!isSpecFile && !isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-copy-webpath="${escapeHtml(entry.webPath || '')}" aria-label="Copy Web URL" title="Copy Web URL" data-tooltip="Copy Web URL">${codicon('link')}</button>` : ''}
                                 ${!isSpecFile && pageUrl ? `<a href="${escapeHtml(pageUrl)}" target="_blank" class="copy-btn">${codicon('link-external')} View Page</a>` : ''}
-                                ${isDiffFile ? `<button type="button" class="copy-btn" data-viewer-action="save">${codicon('save')} Save</button>` : ''}
+                                ${isDiffFile ? `<button type="button" class="copy-btn" data-viewer-action="save" data-keyboard-action="save" data-keyboard-shortcut="primary+s">${codicon('save')} Save</button>` : ''}
                                 ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
                             </div>
                         `
@@ -564,7 +564,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                 ${remoteTarget ? `<p class="summary" data-folder-remote-mapping>Mapped resource: <code>${escapeHtml(remoteTarget)}</code></p>` : ''}
                                 ${isFile ? `<section class="remote-sync-summary"><h4>Summary</h4><dl><div><dt>Local timestamp</dt><dd>${escapeHtml(formatVersionDate(localVersionDate))}</dd></div><div><dt>Remote timestamp</dt><dd>${escapeHtml(formatVersionDate(remoteVersionDate))}</dd></div><div><dt>Last sync</dt><dd>${escapeHtml(lastSyncLabel)}</dd></div><div><dt>Conflict</dt><dd>${escapeHtml(conflictStatus)}</dd></div></dl></section>` : ''}
                                 <div class="meta-section-list">
-                                    ${remoteMapping && typeof remoteMapping === 'object' ? `<form class="meta-form meta-form-stack" data-meta-section-form data-meta-section="${remoteSectionKey}" title="${escapeHtml(metaPayload?.metaFolder && metaPayload?.selectedMetaFile ? `${metaPayload.metaFolder}/${metaPayload.selectedMetaFile}` : '')}"><label>Remote metadata</label><textarea class="meta-json" name="metaSection" spellcheck="false" aria-label="Remote metadata">${escapeHtml(JSON.stringify(remoteMapping, null, 2))}</textarea><button class="terminal-run" type="submit">Save remote</button></form>` : ''}
+                                    ${remoteMapping && typeof remoteMapping === 'object' ? `<form class="meta-form meta-form-stack" data-meta-section-form data-meta-section="${remoteSectionKey}" title="${escapeHtml(metaPayload?.metaFolder && metaPayload?.selectedMetaFile ? `${metaPayload.metaFolder}/${metaPayload.selectedMetaFile}` : '')}"><label>Remote metadata</label><textarea class="meta-json" name="metaSection" spellcheck="false" aria-label="Remote metadata">${escapeHtml(JSON.stringify(remoteMapping, null, 2))}</textarea><button class="terminal-run" type="submit" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save remote</button></form>` : ''}
                                 </div>
                             </section>
                         `
@@ -618,7 +618,8 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const attrs = canOpen
                     ? `type="button" data-select-path="${escapeHtml(item.path)}" data-entry-type="${escapeHtml(item.type)}" data-web-path="${escapeHtml(item.webPath || '')}" data-git-status="${escapeHtml(item.gitStatus || 'clean')}"`
                     : ''
-                return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
+                const selectedClass = getSelectedRowClass(metaSupport.selectedPath || '', item.path)
+                return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}${selectedClass}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
             }).join('') : ''
             const copilotContextPath = entry.path || entry.name
             const copilotContextName = entry.name || copilotContextPath
@@ -643,25 +644,37 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                             </div>
                         </div>
                         <form class="copilot-sidebar-form" data-file-copilot-form>
+                            <div class="copilot-pending-changes" data-copilot-pending-changes aria-label="Changes made by Copilot" hidden></div>
                             <div class="copilot-attachment-list" data-copilot-attachment-list aria-label="Attachments" hidden></div>
-                            <div class="copilot-attachment-controls">
-                                <input type="file" data-copilot-local-input multiple accept=".txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
-                                <button type="button" class="copilot-attach-button" data-copilot-local-button>${codicon('attach')} Attach from computer</button>
-                                <button type="button" class="copilot-attach-button" data-copilot-workspace-button>${codicon('folder')} Attach workspace files</button>
-                                <span class="copilot-paste-hint">${codicon('info')} Paste a screenshot into the message box to attach it.</span>
+                            <input type="file" data-copilot-local-input multiple accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
+                            <div class="copilot-composer copilot-sidebar-composer">
+                                <textarea name="message" rows="4" aria-label="Message Copilot" placeholder="Ask about this item…" required></textarea>
+                                <div class="copilot-composer-actions">
+                                    <div class="copilot-composer-tools">
+                                        <div class="copilot-attachment-menu" data-copilot-attachment-menu>
+                                            <button type="button" class="copilot-attachment-menu-toggle" data-copilot-attachment-menu-toggle aria-expanded="false" aria-controls="file-copilot-attachment-options" aria-label="Add attachments" title="Add attachments">${codicon('add')}</button>
+                                            <div id="file-copilot-attachment-options" class="copilot-attachment-menu-panel" data-copilot-attachment-menu-panel role="group" aria-label="Attachment options" hidden>
+                                                <div class="copilot-dropzone" data-copilot-dropzone tabindex="0" aria-label="Paste screenshots or files, or drop files here">
+                                                    ${codicon('attach')}<strong>Paste screenshots or files</strong><span>Drop files here, or focus this area and paste.</span>
+                                                </div>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-local-button>${codicon('file')} Upload file from local machine</button>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-workspace-button>${codicon('folder')} Select a workspace file</button>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-link-button>${codicon('link')} Add link from the web</button>
+                                                <p>Web links are sent as references; page contents are not downloaded.</p>
+                                            </div>
+                                        </div>
+                                        <label class="copilot-mode-select-label">
+                                            <span class="sr-only">Copilot mode</span>
+                                            <select data-copilot-mode-select aria-label="Copilot mode">
+                                                <option value="plan" ${(metaSupport.getCopilotMode?.() || 'plan') === 'plan' ? 'selected' : ''}>Plan</option>
+                                                <option value="execute" ${metaSupport.getCopilotMode?.() === 'execute' ? 'selected' : ''}>Execute</option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                    <button class="copilot-sidebar-send" type="submit" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${codicon('arrow-up')}</button>
+                                </div>
                             </div>
-                            <div class="copilot-mode-control" role="group" aria-label="Copilot mode">
-                                <span>Mode</span>
-                                <button type="button" data-copilot-mode="plan" aria-pressed="${(metaSupport.getCopilotMode?.() || 'plan') === 'plan'}">${codicon('list-selection')} Plan</button>
-                                <button type="button" data-copilot-mode="execute" aria-pressed="${metaSupport.getCopilotMode?.() === 'execute'}">${codicon('play')} Execute</button>
-                            </div>
-                            <label class="copilot-sidebar-input-label">Message Copilot
-                                <textarea name="message" rows="3" placeholder="Ask about this item…" required></textarea>
-                            </label>
-                            <div class="copilot-sidebar-form-actions">
-                                <span>Messages, files, and screenshots go to the configured AI endpoint.</span>
-                                <button class="terminal-run" type="submit">${codicon('send')} Send</button>
-                            </div>
+                            <p class="copilot-sidebar-disclosure">Messages, files, and screenshots go to the configured AI endpoint.</p>
                             <p class="copilot-sidebar-feedback" data-file-copilot-feedback role="status" aria-live="polite"></p>
                         </form>
                     </section>
@@ -708,7 +721,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                     <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}">
                                         <main class="file-detail-main">
                                             ${rootKind === 'assets' ? '' : '<p class="detail-feedback" data-meta-feedback aria-live="polite"></p>'}
-                                            ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit">Save File</button>`}</form>`}
+                                            ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save File</button>`}</form>`}
                                         </main>
                                         ${contextSidebar}
                                     </div>
@@ -859,6 +872,11 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 }
                 unregisterCopilotChatView = metaSupport.registerCopilotChatView?.(messageHost, renderMessages) || null
                 metaSupport.bindCopilotAttachmentControls?.(form)
+                textarea?.addEventListener('keydown', (event) => {
+                    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'enter') return
+                    event.preventDefault()
+                    form.querySelector('[data-keyboard-shortcut="primary+enter"]')?.click()
+                })
                 form?.addEventListener('submit', async (event) => {
                     event.preventDefault()
                     const message = textarea.value.trim()
@@ -1222,6 +1240,10 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             selectedRows.forEach((node) => node.classList.remove('is-selected'))
             const selectedRow = mainContent.querySelector(`.dir-row[data-select-path="${CSS.escape(entry.path)}"]`)
             selectedRow?.classList.add('is-selected')
+            const selectedFolderRows = mainContent.querySelectorAll('.folder-entry-row.is-selected')
+            selectedFolderRows.forEach((node) => node.classList.remove('is-selected'))
+            const selectedFolderRow = mainContent.querySelector(`.folder-entry-row[data-select-path="${CSS.escape(entry.path)}"]`)
+            selectedFolderRow?.classList.add('is-selected')
 
             const metaPayload = isMetaEnabled && metaSupport.loadMeta
                 ? await metaSupport.loadMeta(entry.path)
