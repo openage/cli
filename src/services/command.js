@@ -94,6 +94,7 @@ export const run = async (argv) => {
                         alias: f.code,
                         description: f.label,
                         type: f.type,
+                        choices: f.choices,
                     })
                 }
                 return yargs

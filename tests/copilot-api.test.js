@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { handleCopilotApi } from '../web/apis/copilot.js'
+import { handleConfigApi } from '../web/apis/config.js'
 
 const response = () => ({
     statusCode: 0,
@@ -9,6 +13,28 @@ const response = () => ({
     writeHead(code) { this.statusCode = code },
     end(body) { this.body = body }
 })
+
+const invokeLocalCopilotApi = async ({ url, method = 'POST', payload, headers, ...options }) => {
+    const req = new EventEmitter()
+    req.url = url
+    req.method = method
+    req.headers = headers || { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }
+    req.socket = { remoteAddress: '::ffff:127.0.0.1' }
+    const res = response()
+    let complete
+    const responseComplete = new Promise((resolve) => { complete = resolve })
+    res.end = (body) => {
+        res.body = body
+        complete()
+    }
+    if (payload) process.nextTick(() => {
+        req.emit('data', Buffer.from(JSON.stringify(payload)))
+        req.emit('end')
+    })
+    handleCopilotApi({ req, res, ...options })
+    await responseComplete
+    return { statusCode: res.statusCode, body: JSON.parse(res.body) }
+}
 
 test('Copilot API rejects cross-origin requests even from loopback clients', () => {
     const res = response()
@@ -91,6 +117,7 @@ test('Copilot chat API omits raw tool output from its response', async () => {
     const payload = JSON.parse(res.body)
     assert.deepEqual(payload.actions, [{
         tool: 'read_file',
+        requiresConfirmation: false,
         arguments: { path: 'data/items.json' },
         result: { ok: true }
     }])
@@ -106,6 +133,7 @@ test('Copilot chat API accepts bounded attachment text beyond the prompt-only re
     const res = response()
     const message = 'x'.repeat(12000)
     let capturedMessage = ''
+    let capturedOptions
     let complete
     const responseComplete = new Promise((resolve) => { complete = resolve })
     res.end = (body) => {
@@ -113,18 +141,289 @@ test('Copilot chat API accepts bounded attachment text beyond the prompt-only re
         complete()
     }
     process.nextTick(() => {
-        req.emit('data', Buffer.from(JSON.stringify({ message })))
+        req.emit('data', Buffer.from(JSON.stringify({ message, mode: 'execute', confirmWrites: true })))
         req.emit('end')
     })
     handleCopilotApi({
         req,
         res,
-        turnRunner: async ({ message: requestMessage }) => {
+        turnRunner: async ({ message: requestMessage, mode, confirmWrites }) => {
             capturedMessage = requestMessage
+            capturedOptions = { mode, confirmWrites }
             return { reply: 'Attachment received.', model: 'test-model', actions: [] }
         }
     })
     await responseComplete
     assert.equal(res.statusCode, 200)
     assert.equal(capturedMessage, message)
+    assert.deepEqual(capturedOptions, { mode: 'execute', confirmWrites: true })
+})
+
+test('Copilot chat API validates and forwards screenshot attachments', async () => {
+    const req = new EventEmitter()
+    req.url = '/api/copilot/chat'
+    req.method = 'POST'
+    req.headers = { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }
+    req.socket = { remoteAddress: '::ffff:127.0.0.1' }
+    const res = response()
+    const imageData = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`
+    const images = [{ name: 'screenshot.jpg', mediaType: 'image/jpeg', data: imageData }]
+    let capturedImages
+    let complete
+    const responseComplete = new Promise((resolve) => { complete = resolve })
+    res.end = (body) => {
+        res.body = body
+        complete()
+    }
+    process.nextTick(() => {
+        req.emit('data', Buffer.from(JSON.stringify({ message: 'Update this view.', images, mode: 'plan' })))
+        req.emit('end')
+    })
+    handleCopilotApi({
+        req,
+        res,
+        turnRunner: async ({ images: requestImages }) => {
+            capturedImages = requestImages
+            return { reply: 'Plan ready.', model: 'test-model', actions: [] }
+        }
+    })
+    await responseComplete
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(capturedImages, images)
+})
+
+test('Copilot chat API accepts bounded screenshots beyond the default JSON body limit', async () => {
+    const jpegBytes = Buffer.alloc(75000)
+    jpegBytes.set([0xff, 0xd8, 0xff])
+    const imageData = `data:image/jpeg;base64,${jpegBytes.toString('base64')}`
+    const images = [1, 2].map((index) => ({ name: `screenshot-${index}.jpg`, mediaType: 'image/jpeg', data: imageData }))
+    const payload = { message: 'Use these screenshots.', images, mode: 'plan' }
+    assert.ok(Buffer.byteLength(JSON.stringify(payload)) > 200000)
+
+    const result = await invokeLocalCopilotApi({
+        url: '/api/copilot/chat',
+        payload,
+        turnRunner: async ({ images: requestImages }) => {
+            assert.deepEqual(requestImages, images)
+            return { reply: 'Plan ready.', model: 'test-model', actions: [] }
+        }
+    })
+
+    assert.equal(result.statusCode, 200)
+})
+
+test('Copilot chat API reports oversized bodies as too large instead of invalid JSON', async () => {
+    let turnRunnerCalled = false
+    const result = await invokeLocalCopilotApi({
+        url: '/api/copilot/chat',
+        payload: { message: 'x'.repeat(8000001) },
+        turnRunner: async () => {
+            turnRunnerCalled = true
+            return { reply: 'Unexpected.', model: 'test-model', actions: [] }
+        }
+    })
+
+    assert.equal(result.statusCode, 413)
+    assert.equal(result.body.error, 'Request body exceeds the allowed size limit.')
+    assert.equal(turnRunnerCalled, false)
+})
+
+test('Copilot API rejects an unsupported mode before calling the turn runner', async () => {
+    const req = new EventEmitter()
+    req.url = '/api/copilot/chat'
+    req.method = 'POST'
+    req.headers = { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }
+    req.socket = { remoteAddress: '::ffff:127.0.0.1' }
+    const res = response()
+    let complete
+    const responseComplete = new Promise((resolve) => { complete = resolve })
+    res.end = (body) => {
+        res.body = body
+        complete()
+    }
+    process.nextTick(() => {
+        req.emit('data', Buffer.from(JSON.stringify({ message: 'Test', mode: 'invalid' })))
+        req.emit('end')
+    })
+    handleCopilotApi({
+        req,
+        res,
+        turnRunner: async () => { throw new Error('must not run') }
+    })
+    await responseComplete
+    assert.equal(res.statusCode, 400)
+    assert.match(JSON.parse(res.body).error, /must be "plan" or "execute"/)
+})
+
+test('Web UX mode writes through config and is restored by the next config read', async () => {
+    const values = {}
+    let reloads = 0
+    const settings = {
+        reload() { reloads++ },
+        get(key) {
+            if (key === null) return values
+            return key.split('.').reduce((value, part) => value?.[part], values) ?? null
+        },
+        set(key, value) {
+            const parts = key.split('.')
+            let target = values
+            for (const part of parts.slice(0, -1)) target = target[part] ||= {}
+            target[parts.at(-1)] = value
+        }
+    }
+    const request = (method, payload) => {
+        const req = new EventEmitter()
+        req.url = '/api/config'
+        req.method = method
+        if (payload) process.nextTick(() => {
+            req.emit('data', Buffer.from(JSON.stringify(payload)))
+            req.emit('end')
+        })
+        return req
+    }
+    const invoke = async (method, payload) => {
+        const res = response()
+        let complete
+        const responseComplete = new Promise((resolve) => { complete = resolve })
+        res.end = (body) => {
+            res.body = body
+            complete()
+        }
+        handleConfigApi({
+            req: request(method, payload),
+            res,
+            configFolder: process.cwd(),
+            executeCliCommand: async () => ({ stdout: '', stderr: '', code: 0 }),
+            settings,
+            logger: () => ({ error() {} })
+        })
+        await responseComplete
+        return JSON.parse(res.body)
+    }
+
+    await invoke('POST', { key: 'ux.copilot.mode', value: 'execute' })
+    const reloaded = await invoke('GET')
+    assert.equal(settings.get('ux.copilot.mode'), 'execute')
+    assert.equal(reloaded.data.ux.copilot.mode, 'execute')
+    assert.equal(reloads, 2)
+})
+
+test('Copilot mode endpoint persists UX mode for subsequent web sessions', async () => {
+    let mode
+    let reloads = 0
+    const settings = {
+        reload() { reloads++ },
+        get(key) { return key === 'ux.copilot.mode' ? mode ?? null : null },
+        set(key, value) { if (key === 'ux.copilot.mode') mode = value }
+    }
+    const invoke = async (method, payload) => {
+        const req = new EventEmitter()
+        req.url = '/api/copilot/mode'
+        req.method = method
+        req.headers = { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }
+        req.socket = { remoteAddress: '::ffff:127.0.0.1' }
+        const res = response()
+        let complete
+        const responseComplete = new Promise((resolve) => { complete = resolve })
+        res.end = (body) => {
+            res.body = body
+            complete()
+        }
+        if (payload) process.nextTick(() => {
+            req.emit('data', Buffer.from(JSON.stringify(payload)))
+            req.emit('end')
+        })
+        handleCopilotApi({ req, res, settings })
+        await responseComplete
+        return JSON.parse(res.body)
+    }
+    assert.deepEqual(await invoke('GET'), { ok: true, mode: 'plan' })
+    assert.deepEqual(await invoke('POST', { mode: 'execute' }), { ok: true, mode: 'execute' })
+    assert.deepEqual(await invoke('GET'), { ok: true, mode: 'execute' })
+    assert.equal(mode, 'execute')
+    assert.equal(reloads, 3)
+})
+
+test('Copilot chat returns undo actions and the local undo endpoint restores the original file', async (t) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-copilot-undo-'))
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const filePath = path.join(directory, 'example.json')
+    fs.writeFileSync(filePath, '{"value":"before"}\n')
+    const undoStore = { records: new Map(), bytes: 0 }
+
+    const chat = await invokeLocalCopilotApi({
+        url: '/api/copilot/chat',
+        payload: { message: 'Update the file.', mode: 'execute', confirmWrites: true },
+        undoStore,
+        resolveDataFile: () => filePath,
+        toolExecutor: async () => {
+            fs.writeFileSync(filePath, '{"value":"after"}\n')
+            return { ok: true }
+        },
+        turnRunner: async ({ toolExecutor }) => {
+            const args = { path: 'data/example.json' }
+            const result = await toolExecutor('save_json_file', args, {})
+            return { reply: 'Updated.', model: 'test-model', actions: [{ tool: 'save_json_file', arguments: args, result }] }
+        }
+    })
+
+    assert.equal(chat.statusCode, 200)
+    assert.equal(chat.body.actions[0].undoItems.length, 1)
+    assert.equal(fs.readFileSync(filePath, 'utf8'), '{"value":"after"}\n')
+    const undo = await invokeLocalCopilotApi({
+        url: '/api/copilot/undo',
+        payload: { id: chat.body.actions[0].undoItems[0].id },
+        undoStore,
+        resolveDataFile: () => filePath
+    })
+    assert.equal(undo.statusCode, 200)
+    assert.equal(undo.body.ok, true)
+    assert.equal(fs.readFileSync(filePath, 'utf8'), '{"value":"before"}\n')
+})
+
+test('Copilot undo handles pull steps in scripts and refuses to overwrite a later file edit', async (t) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-copilot-undo-stale-'))
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const filePath = path.join(directory, 'example.json')
+    fs.writeFileSync(filePath, '{"value":"before"}\n')
+    const undoStore = { records: new Map(), bytes: 0 }
+
+    const chat = await invokeLocalCopilotApi({
+        url: '/api/copilot/chat',
+        payload: { message: 'Run the pull script.', mode: 'execute', confirmWrites: true },
+        undoStore,
+        resolveDataFile: () => filePath,
+        getScriptPullTargets: () => ['data/example.json'],
+        toolExecutor: async () => {
+            fs.writeFileSync(filePath, '{"value":"pulled"}\n')
+            return { ok: true }
+        },
+        turnRunner: async ({ toolExecutor }) => {
+            const args = { path: 'scripts/pull.json' }
+            const result = await toolExecutor('run_script', args, {})
+            return { reply: 'Pulled.', model: 'test-model', actions: [{ tool: 'run_script', arguments: args, result }] }
+        }
+    })
+
+    const undoId = chat.body.actions[0].undoItems[0].id
+    fs.writeFileSync(filePath, '{"value":"edited later"}\n')
+    const undo = await invokeLocalCopilotApi({
+        url: '/api/copilot/undo',
+        payload: { id: undoId },
+        undoStore,
+        resolveDataFile: () => filePath
+    })
+    assert.equal(undo.statusCode, 409)
+    assert.match(undo.body.error, /changed after Copilot updated it/)
+    assert.equal(fs.readFileSync(filePath, 'utf8'), '{"value":"edited later"}\n')
+})
+
+test('Copilot undo endpoint rejects cross-origin requests', async () => {
+    const result = await invokeLocalCopilotApi({
+        url: '/api/copilot/undo',
+        payload: { id: 'not-a-real-undo-id' },
+        headers: { host: 'localhost:3000', origin: 'http://attacker.example' }
+    })
+    assert.equal(result.statusCode, 403)
+    assert.equal(result.body.ok, false)
 })

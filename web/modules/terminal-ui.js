@@ -1,5 +1,5 @@
 import { escapeHtml } from './utils.js'
-
+import { codicon } from './codicons.js'
 import { createPanePositionControl } from './pane-position-ui.js'
 
 export const createTerminalUi = ({
@@ -235,10 +235,10 @@ export const createTerminalUi = ({
         terminalHost.innerHTML = `
           <section class="terminal-box">
             <div class="terminal-head">
-              <h3>Terminal</h3>
+              <h3>${codicon('terminal')} Terminal</h3>
               <div class="terminal-head-actions">
                 <div class="terminal-position-control"><span>Pane</span><div data-terminal-position-control></div></div>
-                <button id="terminal-clear" type="button" class="terminal-clear">Clear</button>
+                <button id="terminal-clear" type="button" class="terminal-clear">${codicon('clear-all')} Clear</button>
               </div>
             </div>
             <p class="summary">Shortcuts: Ctrl+Enter run, Ctrl+L clear</p>
@@ -247,7 +247,7 @@ export const createTerminalUi = ({
               <p class="summary">Allowed: pull, push, script, serve, config, context, test</p>
               <form id="terminal-form" class="terminal-form terminal-form-sticky">
                 <input id="terminal-input" class="terminal-input" type="text" value="${escapeHtml(getPendingCommand())}" autocomplete="off" />
-                <button class="terminal-run" type="submit">Run</button>
+                <button class="terminal-run" type="submit">${codicon('play')} Run</button>
               </form>
             </div>
           </section>

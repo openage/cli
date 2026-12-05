@@ -144,33 +144,41 @@ This workflow updates one mapped resource. Pulling replaces the local file; push
 
 1. **Open Data Explorer and browse to the mapped JSON file.**
 
-   **Expected:** The file tab shows the filename on its first row and the containing folder on its second; hover to see the full path. The file context panel appears to the right of the editor on wider screens. Remote mapping and synchronization details are available in its tabs. If the remote service is unavailable, its state may show as unavailable rather than absent.
+   **Expected:** The file tab shows the filename on its first row and the containing folder on its second; hover to see the full path. The file context panel appears in the full-height right pane. Remote mapping and synchronization details are available in its tabs. If the remote service is unavailable, its state may show as unavailable rather than absent.
 
 2. **Choose Local, Remote, or Compare.**
 
    **Expected:** Local is selected by default and shows the editable local file; Remote shows the read-only remote version and disables Save; Compare shows both versions. Your selection is saved in `ux.file.viewMode`. In Compare, switch between side-by-side and unified layout when useful.
 
-3. **Resize the file context panel if needed.**
+3. **Use the always-docked file context panel.**
 
-   Drag the vertical divider between the editor and panel. For keyboard access, focus the divider and press Left or Right; hold Shift for a larger adjustment. On narrow screens the panel moves below the editor and the divider is hidden.
+   The panel opens in the full-height right pane. There is no inline placement option; while the file context panel is open, right-pane tabs are hidden.
 
-   **Expected:** The panel resizes without changing the file contents, and its width is saved in `ux.file.sidebarWidth`.
+   **Expected:** The available file context tabs appear in the right pane. Copilot and Terminal remain available from their usual controls.
 
-4. **Review the differences before editing.**
+   For a folder, the same right pane shows folder context tabs (such as Remote metadata and Chat). Use the folder toolbar's sidebar button to hide or restore it.
+
+4. **Resize the right pane if needed.**
+
+   Drag the divider between the main workspace and right pane. For keyboard access, focus the divider and press Left or Right.
+
+   **Expected:** The panel width changes without changing the file contents. Its width is saved in `ux.layout.rightPaneWidth` and restored when the workspace is reopened.
+
+5. **Review the differences before editing.**
 
    In Compare mode, use the difference controls to move between changes. You can edit the local pane directly, or apply a remote line or hunk to the local version.
 
    **Expected:** The comparison updates to reflect your local edits. Applying a remote line or hunk reports that the change is local and still needs saving.
 
-5. **Choose Save.**
+6. **Choose Save.**
 
    **Expected:** The status reads `Local file saved.` The local file is now updated; the remote version is not yet changed.
 
-6. **Choose Push full local file and confirm.**
+7. **Choose Push full local file and confirm.**
 
    **Expected:** The status reads `Full local file pushed.` The Logs tab records the result. Push validates the file before sending; if validation or the request fails, review the error in the Logs tab.
 
-7. **If you instead choose Pull full remote file, read the confirmation carefully.**
+8. **If you instead choose Pull full remote file, read the confirmation carefully.**
 
    **Expected:** After confirmation, the local file is replaced by the complete remote file and the status reads `Remote file pulled; merge base saved.` Use the comparison and line/hunk actions when you need to preserve local edits.
 
@@ -386,7 +394,7 @@ Use a JSON script when the same sequence of CLI operations needs to be repeated.
 
 ## Use case 8: Ask Copilot to perform a workspace task
 
-Copilot can use bounded workspace tools for common tasks from this manual. Actions run automatically without a separate confirmation; check the target and scope before sending a request. For example, a push sends the complete JSON file and a Git commit records a local change.
+Copilot can use bounded workspace tools for common tasks from this manual. It starts in **Plan** mode, where it analyzes the task and does not perform write, remote, test, or script actions. **Execute** mode runs bounded actions after confirmation for write, remote, test, or script actions. Both modes use the same workspace path, schema, mapping, redaction, and six-round guardrails.
 
 ### Configure Copilot
 
@@ -441,35 +449,45 @@ Copilot can use bounded workspace tools for common tasks from this manual. Actio
    oa copilot
    ```
 
-   **Expected:** The CLI displays the Copilot prompt without requiring application sign-in for local tasks. A remote sync or API test initializes the application/authentication context when needed. The endpoint must provide a model through `/models`, unless `ai.model` is set.
+   **Expected:** The CLI announces the active mode (Plan by default) and displays the Copilot prompt without requiring application sign-in for local tasks. A remote sync or API test initializes the application/authentication context when needed. The endpoint must provide a model through `/models`, unless `ai.model` is set.
 
-2. **Ask for one specific task.**
+2. **Ask for one specific task while in Plan mode.**
 
    ```text
    Validate data/system/navs/home.json and summarize any schema errors.
    ```
 
-   **Expected:** The CLI reports each tool it ran and whether it completed, followed by the assistant's summary. Validation errors are reported without writing the file.
+   **Expected:** Copilot returns the intent, target paths, relevant preconditions, exact numbered tool calls, estimated rounds, and clarifications. It ends with **Switch to Execute mode to run this plan.** Read-only inspection may run, but write, remote, test, and script actions are blocked.
 
-3. **Continue the conversation or exit.**
+3. **Switch modes and continue.**
+
+   Enter `/mode execute` to switch to Execute, or `/mode plan` to return to Plan. Execute asks whether write, remote, test, or script actions are allowed for that request before sending it. A declined confirmation leaves mutations blocked. To choose a mode for one command, use `oa copilot --mode plan "Validate data/system/navs/home.json"` or `oa copilot --mode execute "Push data/system/navs/identity/home.json"`.
+
+   **Expected:** Interactive mode changes are saved in workspace UX settings as `ux.copilot.mode` and restored by the next CLI session and Web workspace. The setting is stored alongside other `ux.*` preferences in `.oa/settings/` (not in `ai.*`). The session retains recent chat context until exit. A one-shot command prints one response and returns; when `--mode` is omitted, it uses the saved mode.
+
+4. **Continue the conversation or exit.**
 
    Type another request, or enter `exit` or `quit`.
 
-   **Expected:** The session retains recent chat context until exit. A one-shot request can be sent as `oa copilot "Show the current Git status"`; the command prints one response and returns.
+   **Expected:** Copilot continues with the current mode. If an Execute turn reaches the six-round tool limit, the final response reports remaining planned steps when available so you can continue with a narrower request.
 
 ### Use Copilot in the Web workspace
 
-1. **Choose where to chat.** For the full Copilot workspace, open a file in Data, Specs, or Assets before choosing Copilot from the activity bar. To stay in the file view, select **Chat** in the right-side file-context panel (below the editor on narrow screens).
+1. **Choose where to chat.** For the full Copilot workspace, open a file or folder in Data, Specs, or Assets before choosing Copilot from the activity bar. To stay in the file view, select **Chat** in the right-side context panel (below the editor on narrow screens).
 
-   **Expected:** File tabs show the filename and containing folder on two rows, with the full path available on hover. The Chat tab is selected by default, shows the open file path, and shares its conversation with the main Copilot view. Enter a message and select **Send**; file-specific prompt suggestions remain available in the main Copilot view.
+   **Expected:** File tabs show the filename and containing folder on two rows, with the full path available on hover. The Chat tab is selected by default and shows the open file or folder as an attachment at the top of the sidebar. It shares its conversation with the main Copilot view. Enter a message and select **Send**; file-specific prompt suggestions remain available in the main Copilot view.
 
 2. **For the full Copilot workspace, choose Left, Middle, Right, or Bottom from the Chat pane icons.**
 
    **Expected:** The selected position is saved as `ux.copilot.position`. Middle shows the full chat in the main pane. Left, Right, and Bottom dock the composer in the selected pane while keeping conversation and results in the main pane. Left replaces Explorer content but keeps the navigation rail visible.
 
-3. **Optionally attach files, then enter a request and select Send.** Choose **Attach from computer** for local text files or **Attach workspace files** to browse supported files under `data/`, `specs/`, `scripts/`, or `assets/`. Select a listed attachment's remove button before sending to detach it.
+3. **Choose Plan or Execute beside the composer.** Plan is the default on a fresh workspace. A one-time hint explains that Plan analyzes without executing. Changing the mode saves `ux.copilot.mode` in workspace UX settings and is shared with the terminal.
 
-   Up to five files can be attached per message, with a 100 KB per-file limit and 250 KB total. Supported types include JSON, Markdown, plain text, and common source/configuration files.
+   **Expected:** Reloading the Web workspace or starting `oa copilot` restores the latest saved mode. The selection is separate from the `ai.*` endpoint and model settings.
+
+4. **Optionally attach files or screenshots, then enter a request and select Send.** Choose **Attach from computer** for local text files or **Attach workspace files** to browse supported files under `data/`, `specs/`, `scripts/`, or `assets/`. To attach a screenshot, focus the message box and paste a PNG, JPEG, or WebP image from the clipboard; Copilot shows a thumbnail in the attachment list. Screenshots are compressed to JPEG and share the attachment size limits. Use the remove button on an attachment chip before sending to detach it.
+
+   Up to five attachments can be included per message, with a 100 KB per-item limit and 250 KB total. Supported text types include JSON, Markdown, plain text, and common source/configuration files. Screenshot prompts require an image-capable model at the configured endpoint.
 
    For example:
 
@@ -477,20 +495,20 @@ Copilot can use bounded workspace tools for common tasks from this manual. Actio
    Run the test in specs/directory/sessions/create.json and explain any failures.
    ```
 
-   **Expected:** Each attachment is listed in the composer and then shown with your sent prompt. Your prompt appears in a compact chat bubble and an in-progress indicator appears while Copilot works. The final response renders formatted text, lists, clickable links that open in a new tab, and code blocks; any completed or failed workspace actions appear beneath the response. A vertical row of prompt dots marks user messages; click a dot to scroll to that prompt, and the dot nearest the current view is highlighted.
+   **Expected:** Each attachment is listed in the composer and then shown with your sent prompt; screenshots display as thumbnails and are sent as visual context. Your prompt appears in a compact chat bubble labelled with the current workspace user, and an in-progress indicator appears while Copilot works. In Plan mode, the response is a structured plan with intent, targets, preconditions, exact numbered tool calls, estimated rounds, and clarifications; a **Run this plan** button switches to Execute and submits the plan's first sub-task. In Execute mode, Copilot asks before write or remote actions. Web links open in a new tab; workspace paths under `data/`, `specs/`, and `assets/` open in their explorer, while `scripts/` paths open through the local file API. Responses render formatted text, lists, and code blocks; completed, blocked, or failed actions appear beneath the response. A vertical row of prompt dots marks user messages; click a dot to scroll to that prompt, and the dot nearest the current view is highlighted.
 
-4. **Review the action and response before continuing.**
+5. **Review the plan, confirmation, actions, and response before continuing.**
 
    Examples include validating a JSON file, saving a schema-valid JSON object, running a test or an existing script containing only mapped single-file pull/push steps, pulling/pushing a mapped resource, or reviewing/committing one file.
 
-   **Expected:** Tool errors are shown as failures. Writes are schema-validated and restricted to existing JSON files under `data/`; remote operations use an existing mapping or a valid explicit target. Copilot does not run arbitrary shell commands. Chat and attached file contents are sent to the configured endpoint and saved in this browser's chat history, so use a trusted endpoint and do not attach sensitive data.
+   **Expected:** Plan mode does not dispatch write, remote, test, or script actions. Execute mode asks for confirmation before write, remote, test, or script actions; declines block them. Writes are schema-validated and restricted to existing JSON files under `data/`; remote operations use an existing mapping or a valid explicit target. Copilot does not run arbitrary shell commands. When a supported action changes a local file (`save_json_file`, `pull_resource`, or a script pull step), its action summary has **Undo**. Undo restores the previous contents only if the file still matches Copilot's resulting contents; a later edit is never overwritten. Snapshots are kept in the running server's memory for up to 30 minutes (1 MB per file and 10 MB total); they are unavailable after server restart. Remote pushes and Git commits cannot be undone here. Chat and attached file contents are sent to the configured endpoint and saved in this browser's chat history, so use a trusted endpoint and do not attach sensitive data.
 
    If Copilot and Terminal share the same **Left**, **Right**, or **Bottom** pane, use its tabs to switch between their controls. The main pane retains Copilot's conversation and results.
 
-5. **Use AI settings to update endpoint details, or Workspace config for other settings.**
+6. **Use AI settings to update endpoint details, or Workspace config for other settings.**
 
    **Expected:** Config opens in the workspace view. The current conversation is saved automatically in this browser, scoped to the workspace origin, environment, tenant, and application.
 
-6. **Resume or start a conversation.** Reopen Copilot to restore the active chat, including its recent messages and saved file context. Use the saved-chat selector to switch to another conversation, or choose **New chat** to create a separate conversation. Choose **Clear** to empty the active conversation.
+7. **Resume, clear, or start a conversation.** Reopen Copilot to restore the active chat, including its recent messages and saved file context. Use the saved-chat selector to switch to another conversation. Choose **Clear** to empty the active conversation, remove its saved file context, and discard pending attachments; choose **New chat** to create a separate conversation with no inherited file or attachment context.
 
-   **Expected:** Switching chats restores that conversation and its file context; the next request can continue from its recent history. A new chat starts with no messages and keeps the current file context, if one is open. Chats are stored only in this browser profile and are not synchronized to other devices. Browser storage errors appear in the Copilot view.
+   **Expected:** Switching chats restores that conversation and its file context; the next request can continue from its recent history. A new chat starts with no messages and can inspect the current workspace afresh; sending from a file's Chat panel supplies that currently open file as context. Clear and New chat are unavailable while a response is in progress. Chats are stored only in this browser profile and are not synchronized to other devices. Browser storage errors appear in the Copilot view.

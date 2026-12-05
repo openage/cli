@@ -19,6 +19,13 @@ export const handleConfigApi = ({ req, res, configFolder, executeCliCommand, set
     if (!(req.url && req.url.startsWith('/api/config'))) {
         return false
     }
+    try {
+        settings.reload?.()
+    } catch (error) {
+        logger('handlers.serve').error(error)
+        sendJson(res, 500, { ok: false, error: 'Unable to refresh configuration from disk.' })
+        return true
+    }
 
     if (req.method === 'GET') {
         executeCliCommand('oa config', configFolder)

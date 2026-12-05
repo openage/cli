@@ -1,3 +1,5 @@
+import { codicon } from './codicons.js'
+
 export const escapeHtml = (value = '') => String(value)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -65,9 +67,33 @@ export const copyText = async (value, trigger) => {
 
 export const getFileIcon = (fileName) => {
     const ext = String(fileName || '').toLowerCase().split('.').pop()
-    if (ext === 'json') return '{}'
-    if (ext === 'html') return '</>'
-    if (ext === 'txt') return 'TXT'
-    if (ext === 'md') return 'MD'
-    return '\ud83d\udcc4'
+    const icons = {
+        css: 'file-code',
+        csv: 'file-text',
+        gif: 'file-media',
+        htm: 'file-code',
+        html: 'file-code',
+        jpeg: 'file-media',
+        jpg: 'file-media',
+        js: 'file-code',
+        json: 'json',
+        jsx: 'file-code',
+        md: 'markdown',
+        mjs: 'file-code',
+        mov: 'file-media',
+        mp4: 'file-media',
+        pdf: 'file-pdf',
+        png: 'file-media',
+        scss: 'file-code',
+        svg: 'file-media',
+        ts: 'file-code',
+        tsx: 'file-code',
+        txt: 'file-text',
+        webp: 'file-media',
+        xml: 'file-code',
+        yaml: 'file-code',
+        yml: 'file-code',
+        zip: 'file-zip'
+    }
+    return codicon(Object.hasOwn(icons, ext) ? icons[ext] : 'file', 'file-kind-icon')
 }

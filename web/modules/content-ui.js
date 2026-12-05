@@ -1,6 +1,7 @@
 import { renderExamples } from './templates.js'
 import { copyText, buildAbsoluteUrl, getFileIcon, escapeHtml } from './utils.js'
 import { createDiffViewer } from './diff-viewer.js'
+import { codicon } from './codicons.js'
 
 const renderGitDiff = (source) => String(source || '').split(/\r?\n/).map((line) => {
     let kind = 'context'
@@ -12,8 +13,8 @@ const renderGitDiff = (source) => String(source || '').split(/\r?\n/).map((line)
     return `<span class="git-diff-line git-diff-line--${kind}">${escapeHtml(line) || '&nbsp;'}</span>`
 }).join('')
 
-const testPlanIcon = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-6 10a1.5 1.5 0 0 0 1.3 2.2h11.4A1.5 1.5 0 0 0 18 19L12 9V3"/><path d="M7 16h10"/></svg>'
-const tabListIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12"/></svg>'
+const testPlanIcon = codicon('beaker')
+const tabListIcon = codicon('list-selection')
 const imageExtensions = new Set(['.svg', '.png', '.jpg', '.jpeg', '.webp', '.ico'])
 const isImagePath = (value) => imageExtensions.has(`.${String(value || '').split('.').pop().toLowerCase()}`)
 
@@ -25,7 +26,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     let activeSelectionVersion = 0
     let explorerTabs = []
     let activeExplorerTab = ''
-    let activeFileContext = null
+    let activeWorkspaceContext = null
     let unregisterCopilotChatView = null
     try {
         const savedTabs = JSON.parse(localStorage.getItem('oa.explorer.tabs') || '{}')
@@ -234,12 +235,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
     const getGitStatusGlyph = (status) => {
         const value = String(status || 'clean').toLowerCase()
-        if (value === 'clean') return '✓'
-        if (value === 'staged') return 'S'
-        if (value === 'modified') return 'M'
-        if (value === 'untracked') return 'U'
-        if (value === 'staged+modified') return '±'
-        return '•'
+        const icon = {
+            clean: 'check',
+            staged: 'check-all',
+            modified: 'edit',
+            untracked: 'new-file',
+            'staged+modified': 'circle-filled'
+        }[value] || 'info'
+        return codicon(icon, 'git-status-icon')
     }
 
     const buildCommandCards = () => {
@@ -321,7 +324,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         const renderVersion = ++directoryRenderVersion
         unregisterCopilotChatView?.()
         unregisterCopilotChatView = null
-        activeFileContext = null
+        activeWorkspaceContext = null
         const stopFileWatch = () => {
             clearTimeout(fileWatchTimer)
             fileWatchTimer = null
@@ -428,13 +431,13 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const renderTab = (tab) => {
                 const label = getExplorerTabLabel(tab)
                 const { name, folder } = getExplorerTabParts(tab)
-                return `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span><span class="explorer-tab-label"><span class="explorer-tab-title">${escapeHtml(name)}</span>${folder ? `<span class="explorer-tab-folder">${escapeHtml(folder)}</span>` : ''}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${tab.pinned ? '●' : '○'}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(label)}">×</button></div>`
+                return `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? codicon('folder') : getFileIcon(tab.title)}</span><span class="explorer-tab-label"><span class="explorer-tab-title">${escapeHtml(name)}</span>${folder ? `<span class="explorer-tab-folder">${escapeHtml(folder)}</span>` : ''}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${codicon(tab.pinned ? 'pinned' : 'pin')}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(label)}">${codicon('close')}</button></div>`
             }
             const renderTabMenuItem = (tab) => {
                 const label = getExplorerTabLabel(tab)
-                return `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span>${escapeHtml(label)}${tab.pinned ? ' •' : ''}</button>`
+                return `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? codicon('folder') : getFileIcon(tab.title)}</span>${escapeHtml(label)}${tab.pinned ? codicon('pinned') : ''}</button>`
             }
-            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map(renderTab).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">+</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map(renderTabMenuItem).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
+            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map(renderTab).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">${codicon('add')}</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map(renderTabMenuItem).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
             strip.querySelector('.explorer-tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
         const renderActionBar = () => {
@@ -462,11 +465,11 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     return `
                       <article class="dir-row card is-directory-card${getSelectedRowClass(selectedPath, nextPath)}" data-select-path="${escapeHtml(nextPath)}" data-entry-type="directory" data-web-path="${escapeHtml(entry.webPath || '')}" data-git-status="${escapeHtml(entry.gitStatus || 'clean')}" data-cwd-relative="${escapeHtml(entry.cwdRelativePath || '')}">
                         <div class="file-row-main">
-                          <span class="file-icon folder-icon" aria-hidden="true"></span>
+                          <span class="file-icon folder-icon" aria-hidden="true">${codicon('folder')}</span>
                           <button type="button" class="folder-open-link" data-open-path="${escapeHtml(nextPath)}">${escapeHtml(entry.name)}</button>
                         </div>
                         <div class="file-actions">
-                          <span class="icon-btn git-status status-${escapeHtml(entry.gitStatus || 'clean')}" title="Git: ${escapeHtml(entry.gitStatus || 'clean')}" aria-label="Git status">${escapeHtml(getGitStatusGlyph(entry.gitStatus))}</span>
+                          <span class="icon-btn git-status status-${escapeHtml(entry.gitStatus || 'clean')}" title="Git: ${escapeHtml(entry.gitStatus || 'clean')}" aria-label="Git status">${getGitStatusGlyph(entry.gitStatus)}</span>
                         </div>
                       </article>
                     `
@@ -475,11 +478,11 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 return `
                   <article class="dir-row card is-file${getSelectedRowClass(selectedPath, nextPath)}" data-select-path="${escapeHtml(nextPath)}" data-entry-type="file" data-web-path="${escapeHtml(entry.webPath || '')}" data-git-status="${escapeHtml(entry.gitStatus || 'clean')}" data-cwd-relative="${escapeHtml(entry.cwdRelativePath || '')}">
                     <div class="file-row-main">
-                      <span class="file-icon">${escapeHtml(getFileIcon(entry.name))}</span>
+                      <span class="file-icon">${getFileIcon(entry.name)}</span>
                       <a class="file-name file-link" href="${escapeHtml(entry.webPath || '#')}" title="Open ${escapeHtml(entry.name)}">${escapeHtml(entry.name)}</a>
                     </div>
                     <div class="file-actions">
-                      <span class="icon-btn git-status status-${escapeHtml(entry.gitStatus || 'clean')}" title="Git: ${escapeHtml(entry.gitStatus || 'clean')}" aria-label="Git status">${escapeHtml(getGitStatusGlyph(entry.gitStatus))}</span>
+                      <span class="icon-btn git-status status-${escapeHtml(entry.gitStatus || 'clean')}" title="Git: ${escapeHtml(entry.gitStatus || 'clean')}" aria-label="Git status">${getGitStatusGlyph(entry.gitStatus)}</span>
                     </div>
                   </article>
                 `
@@ -518,6 +521,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const isDiffFile = isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json')
             const isSpecFile = rootKind === 'specs' && isFile
             const isSpecFolder = rootKind === 'specs' && !isFile
+            const hasFolderContextSidebar = !isFile && (rootKind === 'content' || Boolean(metaSupport.sendCopilotMessage))
             const isImageFile = isFile && (rootKind === 'content' || rootKind === 'assets') && isImagePath(entry.name)
             const fileMeta = metaPayload?.meta || {}
             const localVersionText = metaPayload?.targetModifiedAt || (() => { try { const local = JSON.parse(fileContent || '{}'); return local.version || local.timeStamp || local.timestamp || local.updatedAt || local.modifiedAt || fileMeta.timestamp || '' } catch { return fileMeta.timestamp || '' } })()
@@ -536,18 +540,18 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const currentFileViewMode = metaSupport.getFileViewMode?.() || 'local'
             const actionBar = `
                             <div class="file-context-bar">
-                                ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? escapeHtml(getFileIcon(entry.name)) : 'DIR'}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>`}
-                                ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 7 9M12 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/></svg></button>` : ''}
-                                ${!isFile ? '<button type="button" class="copy-btn" data-add-file>Add File</button><button type="button" class="copy-btn" data-add-folder>Add Folder</button>' : ''}
-                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button">Save</button>` : ''}
-                                ${isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-spec-folder-test aria-label="Test folder" title="Test folder" data-tooltip="Test folder" ${activeSpecFiles.length ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4M7 2v4L3.5 12.5A1 1 0 0 0 4.4 14h7.2a1 1 0 0 0 .9-1.5L9 6V2M5.4 11h5.2"/></svg></button>` : !isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.primary)}" aria-label="Pull folder" title="Pull folder" data-tooltip="Pull folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 12v2h10v-2"/></svg></button><button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.secondary)}" aria-label="Push folder" title="Push folder" data-tooltip="Push folder"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V6m-3 3 3-3 3 3M3 4V2h10v2"/></svg></button>` : ''}
-                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && remoteExists === true ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="pull" aria-label="Pull full remote file" title="Pull full remote file" data-tooltip="Pull full remote file"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 12v2h10v-2"/></svg></button>` : ''}
-                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="push" aria-label="Push full local file" title="Push full local file" data-tooltip="Push full local file"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V6m-3 3 3-3 3 3M3 4V2h10v2"/></svg></button>` : ''}
-                                ${!isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-folder-sidebar-toggle aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v11H2zM10 2.5v11M4 5h4M4 8h4M4 11h4"/></svg></button>` : ''}
-                                ${!isSpecFile && !isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-copy-webpath="${escapeHtml(entry.webPath || '')}" aria-label="Copy Web URL" title="Copy Web URL" data-tooltip="Copy Web URL"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M5.5 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l3-3a2.5 2.5 0 0 1 3.5 0M10.5 4.5l1-1A2.5 2.5 0 0 1 15 7l-3 3a2.5 2.5 0 0 1-3.5 0"/></svg></button>` : ''}
-                                ${!isSpecFile && pageUrl ? `<a href="${escapeHtml(pageUrl)}" target="_blank" class="copy-btn">View Page</a>` : ''}
-                                ${isDiffFile ? `<button type="button" class="copy-btn" data-viewer-action="save">Save</button>` : ''}
-                                ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v11H2zM10 2.5v11M4 5h4M4 8h4M4 11h4"/></svg></button>` : ''}
+                                ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? getFileIcon(entry.name) : codicon('folder')}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>`}
+                                ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor">${codicon('open-preview')}</button>` : ''}
+                                ${!isFile ? `<button type="button" class="copy-btn" data-add-file>${codicon('new-file')} Add File</button><button type="button" class="copy-btn" data-add-folder>${codicon('folder')} Add Folder</button>` : ''}
+                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">${codicon('play')} Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">${codicon('check')} Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button">${codicon('save')} Save</button>` : ''}
+                                ${isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-spec-folder-test aria-label="Test folder" title="Test folder" data-tooltip="Test folder" ${activeSpecFiles.length ? '' : 'disabled'}>${codicon('beaker')}</button>` : !isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.primary)}" aria-label="Pull folder" title="Pull folder" data-tooltip="Pull folder">${codicon('cloud-download')}</button><button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.secondary)}" aria-label="Push folder" title="Push folder" data-tooltip="Push folder">${codicon('cloud-upload')}</button>` : ''}
+                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && remoteExists === true ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="pull" aria-label="Pull full remote file" title="Pull full remote file" data-tooltip="Pull full remote file">${codicon('cloud-download')}</button>` : ''}
+                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="push" aria-label="Push full local file" title="Push full local file" data-tooltip="Push full local file">${codicon('cloud-upload')}</button>` : ''}
+                                ${hasFolderContextSidebar ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-folder-sidebar-toggle aria-label="Hide sidebar" title="Hide sidebar" data-tooltip="Hide sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
+                                ${!isSpecFile && !isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-copy-webpath="${escapeHtml(entry.webPath || '')}" aria-label="Copy Web URL" title="Copy Web URL" data-tooltip="Copy Web URL">${codicon('link')}</button>` : ''}
+                                ${!isSpecFile && pageUrl ? `<a href="${escapeHtml(pageUrl)}" target="_blank" class="copy-btn">${codicon('link-external')} View Page</a>` : ''}
+                                ${isDiffFile ? `<button type="button" class="copy-btn" data-viewer-action="save">${codicon('save')} Save</button>` : ''}
+                                ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
                             </div>
                         `
             activeActionBarHtml = actionBar
@@ -556,6 +560,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const remotePanel = `
                             <section class="detail-section">
                                 <h3>${isFile ? 'Remote' : 'Folder Metadata'}</h3>
+                                ${!isFile && !remoteMapping ? '<p class="summary context-panel-empty">No remote mapping is configured for this folder. Add a service and collection to its index.json to enable comparison.</p>' : ''}
                                 ${remoteTarget ? `<p class="summary" data-folder-remote-mapping>Mapped resource: <code>${escapeHtml(remoteTarget)}</code></p>` : ''}
                                 ${isFile ? `<section class="remote-sync-summary"><h4>Summary</h4><dl><div><dt>Local timestamp</dt><dd>${escapeHtml(formatVersionDate(localVersionDate))}</dd></div><div><dt>Remote timestamp</dt><dd>${escapeHtml(formatVersionDate(remoteVersionDate))}</dd></div><div><dt>Last sync</dt><dd>${escapeHtml(lastSyncLabel)}</dd></div><div><dt>Conflict</dt><dd>${escapeHtml(conflictStatus)}</dd></div></dl></section>` : ''}
                                 <div class="meta-section-list">
@@ -596,14 +601,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                             : 'Unavailable'
                 const formatEntryTime = (value) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString() : '—'
                 const content = rootKind === 'specs' ? `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? testPlanIcon : escapeHtml(getFileIcon(item.name))}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                 ` : rootKind === 'assets' ? `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? '<span class="file-icon folder-icon"></span>' : escapeHtml(getFileIcon(item.name))}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                     <span class="folder-entry-asset-path" title="${escapeHtml(item.webPath || '')}">${escapeHtml(item.type === 'file' ? item.webPath || `/${item.path}` : '')}</span>
                 ` : `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? 'DIR' : escapeHtml(getFileIcon(item.name))}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                     <span class="folder-entry-presence" aria-label="Local ${item.localExists ? 'exists' : 'missing'}">${item.localExists ? 'Yes' : 'No'}</span>
                     <span class="folder-entry-time" title="Local modified">${escapeHtml(formatEntryTime(item.localModifiedAt || item.modifiedAt))}</span>
@@ -615,17 +620,23 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     : ''
                 return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
             }).join('') : ''
-            const copilotPanel = isFile && metaSupport.sendCopilotMessage ? [{
+            const copilotContextPath = entry.path || entry.name
+            const copilotContextName = entry.name || copilotContextPath
+            const copilotContextIcon = isFile ? getFileIcon(entry.name) : codicon('folder')
+            const copilotPanel = metaSupport.sendCopilotMessage ? [{
                 key: 'chat',
                 label: 'Chat',
                 content: `
                     <section class="copilot-sidebar" data-file-copilot>
-                        <header class="copilot-sidebar-header">
-                            <strong>Chat about this file</strong>
-                        </header>
-                        <p class="copilot-file-context"><span>Open file</span><code>${escapeHtml(entry.path || entry.name)}</code></p>
+                        <div class="copilot-sidebar-attachment" role="group" aria-label="Attached workspace item">
+                            <span class="copilot-attachment-chip copilot-sidebar-context-chip" title="${escapeHtml(copilotContextPath)}">
+                                <span class="copilot-attachment-icon" aria-hidden="true">${copilotContextIcon}</span>
+                                <span>${escapeHtml(copilotContextName)}</span>
+                            </span>
+                            <code class="copilot-sidebar-attachment-path" title="${escapeHtml(copilotContextPath)}">${escapeHtml(copilotContextPath)}</code>
+                        </div>
                         <div class="copilot-sidebar-conversation">
-                            <p class="copilot-sidebar-empty" data-file-copilot-empty>Ask Copilot about this file.</p>
+                            <p class="copilot-sidebar-empty" data-file-copilot-empty>Ask Copilot about this item.</p>
                             <div class="copilot-history-layout copilot-sidebar-history-layout" data-file-copilot-history hidden>
                                 <div class="copilot-messages copilot-sidebar-messages" data-file-copilot-messages role="log" aria-label="Copilot conversation" aria-live="polite"></div>
                                 <nav class="copilot-prompt-rail copilot-sidebar-prompt-rail" data-file-copilot-prompt-rail aria-label="Your prompts"></nav>
@@ -635,15 +646,21 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                             <div class="copilot-attachment-list" data-copilot-attachment-list aria-label="Attachments" hidden></div>
                             <div class="copilot-attachment-controls">
                                 <input type="file" data-copilot-local-input multiple accept=".txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
-                                <button type="button" class="copilot-attach-button" data-copilot-local-button>Attach from computer</button>
-                                <button type="button" class="copilot-attach-button" data-copilot-workspace-button>Attach workspace files</button>
+                                <button type="button" class="copilot-attach-button" data-copilot-local-button>${codicon('attach')} Attach from computer</button>
+                                <button type="button" class="copilot-attach-button" data-copilot-workspace-button>${codicon('folder')} Attach workspace files</button>
+                                <span class="copilot-paste-hint">${codicon('info')} Paste a screenshot into the message box to attach it.</span>
+                            </div>
+                            <div class="copilot-mode-control" role="group" aria-label="Copilot mode">
+                                <span>Mode</span>
+                                <button type="button" data-copilot-mode="plan" aria-pressed="${(metaSupport.getCopilotMode?.() || 'plan') === 'plan'}">${codicon('list-selection')} Plan</button>
+                                <button type="button" data-copilot-mode="execute" aria-pressed="${metaSupport.getCopilotMode?.() === 'execute'}">${codicon('play')} Execute</button>
                             </div>
                             <label class="copilot-sidebar-input-label">Message Copilot
-                                <textarea name="message" rows="3" placeholder="Ask about this file…" required></textarea>
+                                <textarea name="message" rows="3" placeholder="Ask about this item…" required></textarea>
                             </label>
                             <div class="copilot-sidebar-form-actions">
-                                <span>Sent to the configured AI endpoint.</span>
-                                <button class="terminal-run" type="submit">Send</button>
+                                <span>Messages, files, and screenshots go to the configured AI endpoint.</span>
+                                <button class="terminal-run" type="submit">${codicon('send')} Send</button>
                             </div>
                             <p class="copilot-sidebar-feedback" data-file-copilot-feedback role="status" aria-live="polite"></p>
                         </form>
@@ -652,8 +669,10 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             }] : []
             const contextPanels = rootKind === 'assets' ? copilotPanel : rootKind === 'specs'
                 ? [
-                    { key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` },
-                    { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` },
+                    ...(isFile ? [
+                        { key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` },
+                        { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` }
+                    ] : []),
                     ...copilotPanel
                 ]
                 : [
@@ -663,11 +682,20 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : []),
                     ...copilotPanel
                 ]
+            const contextTabIcons = {
+                remote: 'cloud-download',
+                schema: 'json',
+                logs: 'output',
+                changes: 'source-control',
+                chat: 'comment',
+                'last-run': 'beaker',
+                curl: 'terminal'
+            }
             const contextSidebar = contextPanels.length ? `
                 <aside class="file-detail-sidebar">
                     <div class="file-context-tabs" data-context-tabs>
-                        <div class="file-context-tablist" role="tablist" aria-label="File context" data-context-tablist>
-                            ${contextPanels.map((tab, index) => `<button type="button" class="file-context-tab${index === 0 ? ' is-active' : ''}" role="tab" id="file-context-tab-${tab.key}" aria-controls="file-context-panel-${tab.key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}" data-context-tab="${tab.key}">${tab.label}</button>`).join('')}
+                        <div class="file-context-tablist" role="tablist" aria-label="${isFile ? 'File context' : 'Folder context'}" data-context-tablist>
+                            ${contextPanels.map((tab, index) => `<button type="button" class="file-context-tab${index === 0 ? ' is-active' : ''}" role="tab" id="file-context-tab-${tab.key}" aria-controls="file-context-panel-${tab.key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}" data-context-tab="${tab.key}" title="${escapeHtml(tab.label)}"><span class="file-context-tab-icon" aria-hidden="true">${codicon(contextTabIcons[tab.key])}</span><span>${escapeHtml(tab.label)}</span></button>`).join('')}
                         </div>
                         ${contextPanels.map((tab, index) => `<div class="file-context-tabpanel" role="tabpanel" id="file-context-panel-${tab.key}" aria-labelledby="file-context-tab-${tab.key}" data-context-panel="${tab.key}"${index === 0 ? '' : ' hidden'}>${tab.content}</div>`).join('')}
                     </div>
@@ -677,12 +705,11 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             return `
                             <section class="file-detail-view" id="details-card">
                                 ${isFile ? `
-                                    <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}${contextPanels.length ? ' has-context-sidebar' : ''}">
+                                    <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}">
                                         <main class="file-detail-main">
                                             ${rootKind === 'assets' ? '' : '<p class="detail-feedback" data-meta-feedback aria-live="polite"></p>'}
                                             ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit">Save File</button>`}</form>`}
                                         </main>
-                                        ${contextPanels.length ? '<div class="file-detail-resizer" data-file-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="Resize file sidebar" tabindex="0"></div>' : ''}
                                         ${contextSidebar}
                                     </div>
                                 ` : `
@@ -708,6 +735,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                             </section>` : ''}
                                         </div>
                                     </main>
+                                    ${contextSidebar}
                                 `}
                             </section>
                         `
@@ -840,8 +868,16 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     send.disabled = true
                     feedback.textContent = 'Working…'
                     try {
-                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, section: rootKind })
-                        feedback.textContent = result?.ok ? `Completed with ${result.model}.` : (result?.setupError ? 'Authentication failed. Open Copilot to update AI settings.' : 'Request failed. See the response above for details.')
+                        const mode = metaSupport.getCopilotMode?.() || 'plan'
+                        const approved = metaSupport.confirmCopilotWrites?.(mode, message) || mode !== 'execute'
+                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, name: entry.name, section: rootKind, type: entry.type }, mode, approved)
+                        if (!result?.ok) {
+                            feedback.textContent = result?.setupError ? 'Authentication failed. Open Copilot to update AI settings.' : 'Request failed. See the response above for details.'
+                        } else if (result.writeActionsBlocked) {
+                            feedback.textContent = `Completed with ${result.model}; unapproved write, remote, test, or script actions were blocked.`
+                        } else {
+                            feedback.textContent = `Completed with ${result.model}.`
+                        }
                     } catch (error) {
                         feedback.textContent = `Request failed: ${error?.message || 'Unable to contact Copilot.'}`
                     } finally {
@@ -988,68 +1024,6 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                         : (index + (event.key === 'ArrowRight' ? 1 : -1) + contextTabButtons.length) % contextTabButtons.length
                 activateContextTab(contextTabButtons[nextIndex].dataset.contextTab, true)
             })
-            const fileSidebarResizer = detailsPane.querySelector('[data-file-sidebar-resizer]')
-            const fileDetailColumns = fileSidebarResizer?.closest('.file-detail-columns')
-            if (fileSidebarResizer && fileDetailColumns) {
-                const minWidth = 260
-                const maxWidth = 720
-                const getMaximumWidth = () => Math.min(maxWidth, Math.max(minWidth, fileDetailColumns.clientWidth - 360))
-                const applySidebarWidth = (requestedWidth) => {
-                    const widthValue = Number(requestedWidth)
-                    const width = Math.max(minWidth, Math.min(getMaximumWidth(), Math.round(Number.isFinite(widthValue) ? widthValue : 380)))
-                    fileDetailColumns.style.setProperty('--file-sidebar-width', `${width}px`)
-                    fileSidebarResizer.setAttribute('aria-valuemin', String(minWidth))
-                    fileSidebarResizer.setAttribute('aria-valuemax', String(getMaximumWidth()))
-                    fileSidebarResizer.setAttribute('aria-valuenow', String(width))
-                    fileSidebarResizer.setAttribute('aria-valuetext', `${width} pixels`)
-                    return width
-                }
-                const persistSidebarWidth = async (width) => {
-                    try {
-                        await metaSupport.saveFileSidebarWidth?.(width)
-                    } catch (error) {
-                        if (metaSupport.reportLayoutError) metaSupport.reportLayoutError(error)
-                        else console.error('Unable to save file sidebar width.', error)
-                    }
-                }
-                applySidebarWidth(metaSupport.getFileSidebarWidth?.() ?? 380)
-
-                let activePointerId = null
-                const onPointerMove = (event) => {
-                    if (event.pointerId === activePointerId) {
-                        applySidebarWidth(fileDetailColumns.getBoundingClientRect().right - event.clientX)
-                    }
-                }
-                const onPointerEnd = async (event) => {
-                    if (event.pointerId !== activePointerId) return
-                    const pointerId = activePointerId
-                    if (event.type === 'pointerup') {
-                        applySidebarWidth(fileDetailColumns.getBoundingClientRect().right - event.clientX)
-                    }
-                    activePointerId = null
-                    fileSidebarResizer.removeEventListener('pointermove', onPointerMove)
-                    fileSidebarResizer.removeEventListener('pointerup', onPointerEnd)
-                    fileSidebarResizer.removeEventListener('pointercancel', onPointerEnd)
-                    if (fileSidebarResizer.hasPointerCapture?.(pointerId)) fileSidebarResizer.releasePointerCapture(pointerId)
-                    await persistSidebarWidth(Number(fileSidebarResizer.getAttribute('aria-valuenow')))
-                }
-                fileSidebarResizer.addEventListener('pointerdown', (event) => {
-                    if (event.button !== 0 || activePointerId !== null) return
-                    event.preventDefault()
-                    activePointerId = event.pointerId
-                    fileSidebarResizer.setPointerCapture(event.pointerId)
-                    fileSidebarResizer.addEventListener('pointermove', onPointerMove)
-                    fileSidebarResizer.addEventListener('pointerup', onPointerEnd)
-                    fileSidebarResizer.addEventListener('pointercancel', onPointerEnd)
-                })
-                fileSidebarResizer.addEventListener('keydown', async (event) => {
-                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-                    event.preventDefault()
-                    const increment = event.shiftKey ? 40 : 16
-                    const delta = event.key === 'ArrowLeft' ? increment : -increment
-                    await persistSidebarWidth(applySidebarWidth(Number(fileSidebarResizer.getAttribute('aria-valuenow')) + delta))
-                })
-            }
             const diffHost = detailsPane.querySelector('[data-diff-host]')
             let diffViewer = null
             if (diffHost && metaSupport.loadRemoteFile) {
@@ -1078,9 +1052,13 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 else if (button.dataset.viewerAction === 'save') diffViewer?.save()
             }))
             mainContent.querySelectorAll('[data-folder-sidebar-toggle]').forEach((button) => button.addEventListener('click', () => {
-                const visible = directorySplit?.classList.contains('folder-selected')
-                directorySplit?.classList.toggle('folder-selected', !visible)
-                button.setAttribute('aria-pressed', String(!visible))
+                const visible = metaSupport.toggleFileContextSidebar?.()
+                if (typeof visible !== 'boolean') return
+                const label = visible ? 'Hide sidebar' : 'Show sidebar'
+                button.setAttribute('aria-pressed', String(visible))
+                button.setAttribute('aria-label', label)
+                button.title = label
+                button.dataset.tooltip = label
             }))
 
             mainContent.querySelectorAll('[data-sync-action]').forEach((button) => button.addEventListener('click', async () => {
@@ -1220,17 +1198,18 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 bindDetailForms(entry, nextMeta || {}, { ...state, fileContent: currentFile?.content || '' })
             })
             startFileWatch(entry, state.fileContent, diffViewer)
+            metaSupport.onFileContextSidebarRendered?.(detailsPane)
         }
 
         const selectEntry = async (entry, contextTab = '') => {
             const selectionVersion = ++activeSelectionVersion
             stopFileWatch()
             activeEntry = entry
-            activeFileContext = entry.type === 'file'
-                ? { path: entry.path, name: entry.name, section: metaSupport.section || 'data' }
+            activeWorkspaceContext = ['file', 'directory'].includes(entry.type)
+                ? { path: entry.path, name: entry.name, section: metaSupport.section || 'data', type: entry.type }
                 : null
             updateExplorerTab(entry)
-            activeContextTab = contextTab || (entry.type === 'file' && metaSupport.sendCopilotMessage ? 'chat' : 'remote')
+            activeContextTab = contextTab || (metaSupport.sendCopilotMessage ? 'chat' : 'remote')
             const nextFolderContents = entry.type === 'directory' && entry.path !== path
                 ? ((await metaSupport.loadEntries?.(entry.path)) || [])
                 : entries
@@ -1943,7 +1922,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     return {
         renderHome,
         renderDirectoryContent,
-        getOpenFileContext: () => activeFileContext ? { ...activeFileContext } : null,
+        getOpenWorkspaceContext: () => activeWorkspaceContext ? { ...activeWorkspaceContext } : null,
         recordSpecRunResult: (command, result, selectedSpecPath = '') => {
             if (!/^\s*oa\s+test\b/i.test(String(command || ''))) return
             const specPath = normalizeSpecPath(selectedSpecPath || specPathFromCommand(command))

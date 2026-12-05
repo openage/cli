@@ -1,9 +1,10 @@
 import { calculateDiffRows, getChangedHunks, inlineRange } from './diff-engine.js'
+import { codicon } from './codicons.js'
 
 const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
 const highlightJson = (source) => html(source).replace(/(&quot;.*?&quot;)(\s*:)?|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g, (token, quoted, colon) => {
-    if (quoted) return `<span class="syntax-key${colon ? ' syntax-property' : ''}">${token}</span>`
+    if (quoted) return `<span class="${colon ? 'syntax-key syntax-property' : 'syntax-string'}">${token}</span>`
     if (token === 'true' || token === 'false' || token === 'null') return `<span class="syntax-literal">${token}</span>`
     return `<span class="syntax-number">${token}</span>`
 })
@@ -40,12 +41,12 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     host.innerHTML = `
         <section class="diff-viewer" aria-label="File comparison">
           <div class="diff-toolbar" role="toolbar" aria-label="Comparison controls">
-            <button type="button" data-diff-action="previous" aria-label="Previous difference" title="Previous difference (Alt+↑)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10 5-5 5 5"/></svg></button>
+            <button type="button" data-diff-action="previous" aria-label="Previous difference" title="Previous difference (Alt+↑)">${codicon('chevron-up')}</button>
             <span class="diff-count" data-diff-count aria-live="polite"></span>
-            <button type="button" data-diff-action="next" aria-label="Next difference" title="Next difference (Alt+↓)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
-            <button type="button" data-diff-action="toggle-only" aria-label="Differences only" title="Show differences only" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M3 8h4m3 0h3M3 13h10M8 6v4"/></svg></button>
-            <button type="button" data-diff-action="toggle-whitespace" aria-label="Ignore whitespace" title="Whitespace-only differences are ignored" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h5"/><circle cx="12" cy="8" r=".7"/></svg></button>
-            <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM8 3v10M4 6h2m4 0h2M4 10h2m4 0h2"/></svg></button>
+            <button type="button" data-diff-action="next" aria-label="Next difference" title="Next difference (Alt+↓)">${codicon('chevron-down')}</button>
+            <button type="button" data-diff-action="toggle-only" aria-label="Differences only" title="Show differences only" aria-pressed="false">${codicon('filter')}</button>
+            <button type="button" data-diff-action="toggle-whitespace" aria-label="Ignore whitespace" title="Whitespace-only differences are ignored" aria-pressed="true">${codicon('whitespace')}</button>
+            <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view">${codicon('split-horizontal')}</button>
           </div>
           <div class="diff-legend"><span class="diff-added-key">Remote change</span><span class="diff-removed-key">Local change</span><span data-diff-status aria-live="polite"></span></div>
           <div class="diff-columns" data-diff-columns>
@@ -68,9 +69,11 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     const detailView = host.closest('.file-detail-view')
     const actionsRoot = host.closest('#main-content') || detailView
     const sidebarButton = actionsRoot?.querySelector('[data-viewer-action="sidebar"]')
+    const fileSidebar = detailView?.querySelector('.file-detail-sidebar')
 
     const setSidebarVisible = (visible) => {
         detailView?.classList.toggle('is-sidebar-hidden', !visible)
+        fileSidebar?.classList.toggle('is-hidden', !visible)
         if (!sidebarButton) return
         sidebarButton.setAttribute('aria-pressed', String(visible))
         sidebarButton.setAttribute('aria-label', visible ? 'Hide sidebar' : 'Show sidebar')
@@ -108,10 +111,10 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         const hunkIndex = fileViewMode === 'comparison' && row.changed ? hunks.findIndex((hunk) => index >= hunk.start && index <= hunk.end) : -1
         const selected = hunkIndex >= 0 && hunkIndex === selectedHunk
         const classes = [fileViewMode === 'comparison' && row.changed ? (localSide ? 'is-removed' : 'is-added') : '', selected ? 'is-selected-hunk' : ''].filter(Boolean).join(' ')
-        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>` : ''}</div>`
+        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${codicon('arrow-left')}</button>` : ''}</div>`
         const editable = localSide ? ' contenteditable="true" role="textbox" aria-label="Local line ' + (number + 1) + '" spellcheck="false"' : ''
         const hunk = hunkIndex >= 0 ? hunks[hunkIndex] : null
-        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">≪</button>` : ''}` : ''}</div>`
+        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${codicon('arrow-left')}</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">${codicon('arrow-left')}</button>` : ''}` : ''}</div>`
     }
 
     const render = () => {

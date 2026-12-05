@@ -1,23 +1,25 @@
+import { codicon } from './codicons.js'
+
 const paneOptions = [
     {
         position: 'left',
         label: 'Left',
-        icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M4 4h4v16H4z" fill="currentColor" opacity=".3" stroke="none"/>'
+        icon: 'layout-panel-left'
     },
     {
         position: 'middle',
         label: 'Middle',
-        icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 3v18M16 3v18"/><path d="M9 4h6v16H9z" fill="currentColor" opacity=".3" stroke="none"/>'
+        icon: 'layout-panel-center'
     },
     {
         position: 'right',
         label: 'Right',
-        icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="M16 4h4v16h-4z" fill="currentColor" opacity=".3" stroke="none"/>'
+        icon: 'layout-panel-right'
     },
     {
         position: 'bottom',
         label: 'Bottom',
-        icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/><path d="M4 16h16v4H4z" fill="currentColor" opacity=".3" stroke="none"/>'
+        icon: 'layout-panel'
     }
 ]
 
@@ -48,7 +50,7 @@ export const createPanePositionControl = ({ label, position, onChange }) => {
         button.title = `Move ${label} to the ${option.label.toLowerCase()} pane`
         button.setAttribute('aria-label', `${option.label} pane`)
         button.setAttribute('aria-pressed', String(option.position === selectedPosition))
-        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${option.icon}</svg>`
+        button.innerHTML = codicon(option.icon)
         button.addEventListener('click', async () => {
             if (option.position === selectedPosition) return
             for (const item of buttons.values()) item.disabled = true

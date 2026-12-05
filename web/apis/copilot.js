@@ -1,5 +1,23 @@
-import { getCopilotStatus, runCopilotTurn } from '../../lib/services/copilot.js'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import {
+    executeCopilotTool,
+    getCopilotMode,
+    getCopilotScriptPullTargets,
+    getCopilotStatus,
+    normalizeCopilotImages,
+    resolveCopilotDataFile,
+    runCopilotTurn,
+    setCopilotMode
+} from '../../lib/services/copilot.js'
+import { settings as defaultSettings } from '../../lib/helpers/data.js'
 import { readJsonBody, sendJson } from './common.js'
+
+const MAX_UNDO_FILE_BYTES = 1000000
+const MAX_UNDO_STORE_BYTES = 10000000
+const MAX_UNDO_RECORDS = 50
+const UNDO_RECORD_TTL_MS = 30 * 60 * 1000
+const copilotUndoStore = { records: new Map(), bytes: 0 }
 
 const isLoopbackAddress = (address = '') => {
     const normalized = address.toLowerCase().replace(/^\[|\]$/g, '').replace(/^::ffff:/, '')
@@ -30,23 +48,199 @@ const isLocalRequest = (req) => {
     return isLoopbackAddress(req.socket?.remoteAddress)
 }
 
-const summarizeActions = (actions = []) => actions.map((action) => {
+const confirmationTools = new Set(['set_config', 'save_json_file', 'pull_resource', 'push_resource', 'run_script', 'run_test', 'git_commit_file'])
+const hashContent = (content) => crypto.createHash('sha256').update(content).digest('hex')
+const hashFile = (filePath) => {
+    const hash = crypto.createHash('sha256')
+    const descriptor = fs.openSync(filePath, 'r')
+    const buffer = Buffer.allocUnsafe(65536)
+    let position = 0
+    try {
+        while (true) {
+            const bytesRead = fs.readSync(descriptor, buffer, 0, buffer.length, position)
+            if (!bytesRead) break
+            hash.update(buffer.subarray(0, bytesRead))
+            position += bytesRead
+        }
+    } finally {
+        fs.closeSync(descriptor)
+    }
+    return hash.digest('hex')
+}
+const removeUndoRecord = (store, id) => {
+    const record = store.records.get(id)
+    if (!record) return
+    store.records.delete(id)
+    store.bytes = Math.max(0, store.bytes - record.size)
+}
+const pruneUndoRecords = (store, now = Date.now()) => {
+    for (const [id, record] of store.records) {
+        if (now - record.createdAt > UNDO_RECORD_TTL_MS) removeUndoRecord(store, id)
+    }
+}
+const addUndoRecord = (store, { path, content, afterHash }) => {
+    const size = Buffer.byteLength(content, 'utf8')
+    if (size > MAX_UNDO_FILE_BYTES || size > MAX_UNDO_STORE_BYTES) {
+        throw new Error('The original file is too large to keep an undo snapshot.')
+    }
+    pruneUndoRecords(store)
+    while (store.records.size >= MAX_UNDO_RECORDS || store.bytes + size > MAX_UNDO_STORE_BYTES) {
+        const oldestId = store.records.keys().next().value
+        if (!oldestId) break
+        removeUndoRecord(store, oldestId)
+    }
+    const id = crypto.randomUUID()
+    store.records.set(id, { path, content, afterHash, size, createdAt: Date.now() })
+    store.bytes += size
+    return { id, path }
+}
+const getUndoTargetPaths = (tool, args, getScriptPullTargets) => {
+    if (tool === 'save_json_file' || tool === 'pull_resource') return [args?.path].filter((value) => typeof value === 'string')
+    if (tool === 'run_script') return getScriptPullTargets(args?.path)
+    return []
+}
+const createTrackedToolExecutor = ({ toolExecutor, resolveDataFile, getScriptPullTargets, undoStore, undoMetadataByArguments }) => async (tool, args, settings) => {
+    const targetPaths = [...new Set(getUndoTargetPaths(tool, args, getScriptPullTargets))]
+    const snapshots = targetPaths.map((filePath) => {
+        const absolute = resolveDataFile(filePath)
+        const size = fs.statSync(absolute).size
+        if (size > MAX_UNDO_FILE_BYTES) throw new Error(`Copilot did not change ${filePath}: it is too large to snapshot safely for undo.`)
+        const content = fs.readFileSync(absolute, 'utf8')
+        return { path: filePath, content, beforeHash: hashContent(content) }
+    })
+    const totalBytes = snapshots.reduce((total, snapshot) => total + Buffer.byteLength(snapshot.content, 'utf8'), 0)
+    if (totalBytes > MAX_UNDO_STORE_BYTES) {
+        throw new Error('Copilot did not change these files: their combined size exceeds the safe undo snapshot limit.')
+    }
+
+    try {
+        return await toolExecutor(tool, args, settings)
+    } finally {
+        if (snapshots.length && args && typeof args === 'object') {
+            try {
+                const undoItems = []
+                for (const snapshot of snapshots) {
+                    const absolute = resolveDataFile(snapshot.path)
+                    const afterHash = hashFile(absolute)
+                    if (afterHash === snapshot.beforeHash) continue
+                    undoItems.push(addUndoRecord(undoStore, {
+                        path: snapshot.path,
+                        content: snapshot.content,
+                        afterHash
+                    }))
+                }
+                if (undoItems.length) undoMetadataByArguments.set(args, { items: undoItems })
+            } catch (error) {
+                undoMetadataByArguments.set(args, { error: `Undo could not be recorded: ${error.message}` })
+            }
+        }
+    }
+}
+const summarizeActions = (actions = [], undoMetadataByArguments = new WeakMap()) => actions.map((action) => {
     const result = action.result
     const failed = result?.error || result?.ok === false || result?.code !== undefined && result.code !== 0
     const args = typeof action.arguments?.path === 'string' ? { path: action.arguments.path } : {}
+    const undoMetadata = undoMetadataByArguments.get(action.arguments)
     return {
         tool: action.tool,
+        requiresConfirmation: confirmationTools.has(action.tool),
         arguments: args,
-        result: { ok: !failed }
+        result: { ok: !failed },
+        ...(undoMetadata?.items?.length ? { undoItems: undoMetadata.items } : {}),
+        ...(undoMetadata?.error ? { undoError: undoMetadata.error } : {})
     }
 })
 
-export const handleCopilotApi = ({ req, res, statusProvider = getCopilotStatus, turnRunner = runCopilotTurn }) => {
+export const handleCopilotApi = ({
+    req,
+    res,
+    statusProvider = getCopilotStatus,
+    turnRunner = runCopilotTurn,
+    settings = defaultSettings,
+    toolExecutor = executeCopilotTool,
+    resolveDataFile = resolveCopilotDataFile,
+    getScriptPullTargets = getCopilotScriptPullTargets,
+    undoStore = copilotUndoStore
+}) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname
-    if (!['/api/copilot/status', '/api/copilot/chat'].includes(pathname)) return false
+    if (!['/api/copilot/status', '/api/copilot/chat', '/api/copilot/mode', '/api/copilot/undo'].includes(pathname)) return false
 
     if (!isLocalRequest(req)) {
         sendJson(res, 403, { ok: false, error: 'Copilot is available only to local workspace requests.' })
+        return true
+    }
+
+    if (pathname === '/api/copilot/undo') {
+        if (req.method !== 'POST') {
+            sendJson(res, 405, { ok: false, error: 'Unsupported Copilot undo method.' })
+            return true
+        }
+        readJsonBody(req)
+            .then((payload) => {
+                const id = typeof payload?.id === 'string' ? payload.id : ''
+                if (!id || id.length > 100) {
+                    sendJson(res, 400, { ok: false, error: 'A valid undo action is required.' })
+                    return
+                }
+                pruneUndoRecords(undoStore)
+                const record = undoStore.records.get(id)
+                if (!record) {
+                    sendJson(res, 404, { ok: false, error: 'This undo action is no longer available.' })
+                    return
+                }
+                try {
+                    const absolute = resolveDataFile(record.path)
+                    if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+                        removeUndoRecord(undoStore, id)
+                        sendJson(res, 409, { ok: false, error: 'The file is no longer available; undo was not applied.' })
+                        return
+                    }
+                    if (hashFile(absolute) !== record.afterHash) {
+                        removeUndoRecord(undoStore, id)
+                        sendJson(res, 409, { ok: false, error: 'The file changed after Copilot updated it; undo was not applied.' })
+                        return
+                    }
+                    fs.writeFileSync(absolute, record.content, 'utf8')
+                    removeUndoRecord(undoStore, id)
+                    sendJson(res, 200, { ok: true, path: record.path, message: "Copilot's file change was undone." })
+                } catch (error) {
+                    removeUndoRecord(undoStore, id)
+                    sendJson(res, 409, { ok: false, error: `Undo could not be applied: ${error.message}` })
+                }
+            })
+            .catch(() => sendJson(res, 400, { ok: false, error: 'Invalid Copilot undo request.' }))
+        return true
+    }
+
+    if (pathname === '/api/copilot/mode') {
+        if (req.method === 'GET') {
+            try {
+                settings.reload?.()
+                sendJson(res, 200, { ok: true, mode: getCopilotMode(settings) })
+            } catch (error) {
+                sendJson(res, 500, { ok: false, error: error.message || 'Unable to load Copilot mode.' })
+            }
+            return true
+        }
+        if (req.method !== 'POST') {
+            sendJson(res, 405, { ok: false, error: 'Unsupported Copilot mode method.' })
+            return true
+        }
+        readJsonBody(req)
+            .then((payload) => {
+                if (!payload || !['plan', 'execute'].includes(payload.mode)) {
+                    sendJson(res, 400, { ok: false, error: 'Copilot mode must be "plan" or "execute".' })
+                    return
+                }
+                try {
+                    settings.reload?.()
+                    const mode = setCopilotMode(payload.mode, settings)
+                    sendJson(res, 200, { ok: true, mode })
+                } catch (error) {
+                    sendJson(res, 500, { ok: false, error: error.message || 'Unable to save Copilot mode.' })
+                }
+            })
+            .catch(() => sendJson(res, 400, { ok: false, error: 'Invalid Copilot mode request.' }))
         return true
     }
 
@@ -70,20 +264,51 @@ export const handleCopilotApi = ({ req, res, statusProvider = getCopilotStatus, 
                 return
             }
             try {
+                const mode = payload.mode === undefined ? 'plan' : payload.mode
+                if (!['plan', 'execute'].includes(mode)) {
+                    sendJson(res, 400, { ok: false, error: 'Copilot mode must be "plan" or "execute".' })
+                    return
+                }
+                let images
+                try {
+                    images = normalizeCopilotImages(payload.images)
+                } catch (error) {
+                    sendJson(res, 400, { ok: false, error: error.message || 'Screenshot attachments were invalid.' })
+                    return
+                }
+                const undoMetadataByArguments = new WeakMap()
+                const trackedToolExecutor = createTrackedToolExecutor({
+                    toolExecutor,
+                    resolveDataFile,
+                    getScriptPullTargets,
+                    undoStore,
+                    undoMetadataByArguments
+                })
                 const result = await turnRunner({
                     message: payload.message,
-                    messages: payload.messages
+                    messages: payload.messages,
+                    images,
+                    mode,
+                    confirmWrites: payload.confirmWrites === true,
+                    toolExecutor: trackedToolExecutor
                 })
                 sendJson(res, 200, {
                     ok: true,
                     reply: result.reply,
                     model: result.model,
-                    actions: summarizeActions(result.actions)
+                    mode: result.mode || mode,
+                    actions: summarizeActions(result.actions, undoMetadataByArguments)
                 })
             } catch (error) {
                 sendJson(res, 502, { ok: false, error: error.message || 'Copilot request failed.' })
             }
         })
-        .catch(() => sendJson(res, 400, { ok: false, error: 'Request must contain valid JSON.' }))
+        .catch((error) => {
+            if (error?.statusCode === 413) {
+                sendJson(res, 413, { ok: false, error: error.message })
+                return
+            }
+            sendJson(res, 400, { ok: false, error: 'Request must contain valid JSON.' })
+        })
     return true
 }

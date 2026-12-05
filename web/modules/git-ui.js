@@ -1,4 +1,5 @@
 import { escapeHtml } from './utils.js'
+import { codicon } from './codicons.js'
 
 export const createGitUi = ({ statusBar }) => {
     let gitPopup = null
@@ -97,10 +98,7 @@ export const createGitUi = ({ statusBar }) => {
         gitItem.title = `Source Control: ${branch}; ${changed} changed, ${staged} staged`
         gitItem.setAttribute('aria-label', gitItem.title)
         gitItem.innerHTML = `
-        <svg class="source-control-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="6" r="2"/>
-            <path d="M6 6v12M8 18a8 8 0 0 0 8-8V8"/>
-        </svg>
+        ${codicon('source-control', 'source-control-icon')}
         ${changed > 0 ? `<span class="source-control-count">${changed}</span>` : ''}
         `
 
