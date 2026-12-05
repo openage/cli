@@ -2050,6 +2050,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     const renderChangelog = (markdown) => {
         const inline = (text) => escapeHtml(text)
             .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
             .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
         const blocks = []
         let paragraph = []
@@ -2094,7 +2095,8 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         const introduction = []
         let release = null
         blocks.forEach((block) => {
-            const versionHeading = block.match(/^<h2>\[([^<]+)\](?:\s+-\s+([^<]+))?<\/h2>$/)
+            if (/^<h2>(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}<\/h2>$/.test(block)) return
+            const versionHeading = block.match(/^<h[23]>\[([^<]+)\](?:\s+-\s+([^<]+))?<\/h[23]>$/)
             if (versionHeading) {
                 const version = versionHeading[1].trim()
                 const dateAndDescription = (versionHeading[2] || '').trim()
@@ -2113,18 +2115,28 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         const introContent = introduction.filter((block) => block !== titleBlock)
         const title = titleBlock?.replace(/^<h1>/, '').replace(/<\/h1>$/, '') || 'OA CLI Changelog'
         releases.forEach((item, index) => {
+            const typeIndex = item.content.findIndex((block) => /^<p><strong>Release type:<\/strong>\s*(Major|Minor|Patch)<\/p>$/i.test(block))
+            if (typeIndex >= 0) {
+                item.type = item.content[typeIndex].match(/(Major|Minor|Patch)<\/p>$/i)?.[1] || ''
+                item.content.splice(typeIndex, 1)
+            }
+            const summaryIndex = item.content.findIndex((block) => /^<p><strong>Summary:<\/strong>/.test(block))
+            if (summaryIndex >= 0) {
+                item.description = item.content[summaryIndex].replace(/^<p><strong>Summary:<\/strong>\s*/, '').replace(/<\/p>$/, '')
+                item.content.splice(summaryIndex, 1)
+            }
             const currentVersion = item.version.match(/^(\d+)\.(\d+)\.(\d+)/)
             const previousVersion = releases[index + 1]?.version.match(/^(\d+)\.(\d+)\.(\d+)/)
-            if (currentVersion && previousVersion) {
+            if (!item.type && currentVersion && previousVersion) {
                 const [, major, minor, patch] = currentVersion.map(Number)
                 const [, previousMajor, previousMinor, previousPatch] = previousVersion.map(Number)
                 item.type = major !== previousMajor ? 'Major' : minor !== previousMinor ? 'Minor' : patch !== previousPatch ? 'Patch' : ''
             }
-            const summaryIndex = item.content.findIndex((block) => /^<p>/.test(block))
+            const legacySummaryIndex = item.content.findIndex((block) => /^<p>/.test(block))
             const firstCategoryIndex = item.content.findIndex((block) => /^<h[34]>/.test(block))
-            if (!item.description && summaryIndex >= 0 && summaryIndex < (firstCategoryIndex < 0 ? item.content.length : firstCategoryIndex)) {
-                item.description = item.content[summaryIndex].replace(/^<p>/, '').replace(/<\/p>$/, '')
-                item.content.splice(summaryIndex, 1)
+            if (!item.description && legacySummaryIndex >= 0 && legacySummaryIndex < (firstCategoryIndex < 0 ? item.content.length : firstCategoryIndex)) {
+                item.description = item.content[legacySummaryIndex].replace(/^<p>/, '').replace(/<\/p>$/, '')
+                item.content.splice(legacySummaryIndex, 1)
             }
         })
         mainContent.innerHTML = `<article class="changelog-view"><header class="changelog-intro"><h1>${title}</h1>${introContent.join('')}</header><ol class="changelog-timeline">${releases.map((item) => {

@@ -30,6 +30,8 @@ Spec files use a syntax-highlighted editable JSON view, with save, validate, and
 
 ## Use cases
 
+The Changelog view groups releases by month and displays each version's explicit release type and summary.
+
 - Browse local content and spec files without switching to a terminal.
 - Browse assets, preview supported images, edit text files, and review or commit a changed file from the workspace `assets/` directory.
 - Keep several files and folders open in tabs while preserving quick access to tab actions; file tabs show the filename and containing folder on separate rows.

@@ -2,8 +2,35 @@
 
 Notable changes to the OA CLI are recorded here.
 
+Release types follow semantic versioning: **Major** for incompatible changes, **Minor** for backward-compatible features, and **Patch** for backward-compatible fixes.
 
-## [2.7.0] - 2026-11-22
+
+## December 2026
+
+### [2.8.0] - 2026-12-05
+
+**Release type:** Minor
+
+**Summary:** Expanded Copilot with saved chat history, richer chat and attachment workflows, and a refreshed workspace interface.
+
+### Added
+
+- Added saved Copilot conversations with chat switching, new chats, and restored conversation context.
+- Added Copilot chat API support for conversation history, token usage, screenshots, and bounded attachments.
+- Added attachment workflows for files, screenshots, and web links in the Copilot workspace.
+
+### Changed
+
+- Refreshed workspace navigation, panes, and icons with bundled Codicons and Tabler icons.
+- Removed the unused Font Awesome package and font assets to reduce bundled assets.
+
+## November 2026
+
+### [2.7.0] - 2026-11-22
+
+**Release type:** Minor
+
+**Summary:** Improved API specification workflows with resolved cURL generation and more robust JSON file handling.
 
 ### Added
 
@@ -14,7 +41,13 @@ Notable changes to the OA CLI are recorded here.
 
 - Accept UTF-8 BOM markers when reading JSON files, including API test specifications.
 
-## [2.6.0] - 2026-10-25
+## October 2026
+
+### [2.6.0] - 2026-10-25
+
+**Release type:** Minor
+
+**Summary:** Expanded the web workspace with remote comparison, file monitoring, and richer explorers for data, specs, and assets.
 
 ### Added
 
@@ -34,7 +67,11 @@ Notable changes to the OA CLI are recorded here.
 - Prevented slower directory summaries from replacing a more recent selection.
 - Made remote push validation injectable for reliable API handling.
 
-## [2.5.0] - 2026-10-24
+### [2.5.0] - 2026-10-24
+
+**Release type:** Minor
+
+**Summary:** Introduced local and remote JSON comparison with folder browsing, inline changes, and improved navigation.
 
 ### Added
 
@@ -49,7 +86,13 @@ Notable changes to the OA CLI are recorded here.
 - Limited remote publishing in the web viewer to the full local file; remote pulls replace the full local file.
 - Added browser Back and Forward navigation for folder and file views.
 
-## [2.4.0] - 2026-09-22
+## September 2026
+
+### [2.4.0] - 2026-09-22
+
+**Release type:** Minor
+
+**Summary:** Added web themes, pinned files, session renewal, and named remote configurations.
 
 ### Added
 
