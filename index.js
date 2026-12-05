@@ -53,11 +53,12 @@ const _run = async () => {
 
 const init = async () => {
     log.debug('Getting Config')
+    const cmd = command.get()
     const localPageTest = isPageTestInvocation(
         process.argv.slice(2),
         process.env.OA_CWD || process.cwd()
     )
-    if (!localPageTest) {
+    if (!localPageTest && cmd !== 'copilot') {
         await application.init()
         if (settings.get('ux.interactive')) {
             context.show()
@@ -65,7 +66,6 @@ const init = async () => {
         log.debug('Logging in')
         await auth.init()
     }
-    let cmd = command.get()
     if (cmd) {
         let action = constant.actions.get(cmd)
         if (action) {

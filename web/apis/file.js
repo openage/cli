@@ -8,6 +8,12 @@ const resolveRequestedFile = ({ configFolder, resolveApiDirectoryTarget, file, t
         return { ok: false, error: 'Invalid file path.' }
     }
 
+    const workspaceRoot = fs.realpathSync(file.path('$cwd'))
+    const realTarget = fs.realpathSync(resolvedTarget)
+    if (!withinFolder(workspaceRoot, realTarget)) {
+        return { ok: false, error: 'Invalid file path.' }
+    }
+
     const stat = fs.statSync(resolvedTarget)
     if (stat.isDirectory()) {
         return { ok: false, error: 'A directory cannot be edited as a file.' }

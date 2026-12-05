@@ -11,6 +11,7 @@ At startup, `index.js` initializes the application and authentication. If a comm
 ## Use cases
 
 - Run a one-off operation such as `oa pull ...` from a terminal or automation script.
+- Start the interactive Copilot with `oa copilot`, or submit a single prompt with `oa copilot "..."`.
 - Use `oa --help` or a command's help output to inspect available options.
 - Use the interactive mode when no command is supplied and the workspace is configured for interaction.
 

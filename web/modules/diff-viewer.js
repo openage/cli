@@ -10,12 +10,13 @@ const highlightJson = (source) => html(source).replace(/(&quot;.*?&quot;)(\s*:)?
 
 const highlightSource = (source, language) => language === 'json' ? highlightJson(source) : html(source)
 
-export const createDiffViewer = ({ host, path, localText, remoteText, onSave, onFeedback }) => {
+export const createDiffViewer = ({ host, path, localText, remoteText, onSave, onFeedback, viewModeControl, initialViewMode = 'local', onViewModeChange }) => {
     let local = String(localText ?? '')
     let remote = String(remoteText ?? '')
     let rows = []
     let hunks = []
-    let viewMode = window.matchMedia('(max-width: 900px)').matches ? 'unified' : 'side'
+    let comparisonLayout = window.matchMedia('(max-width: 900px)').matches ? 'unified' : 'side'
+    let fileViewMode = ['local', 'remote', 'comparison'].includes(initialViewMode) ? initialViewMode : 'local'
     let differencesOnly = false
     let ignoreWhitespace = true
     let activeHunk = 0
@@ -47,8 +48,8 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
             <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM8 3v10M4 6h2m4 0h2M4 10h2m4 0h2"/></svg></button>
           </div>
           <div class="diff-legend"><span class="diff-added-key">Remote change</span><span class="diff-removed-key">Local change</span><span data-diff-status aria-live="polite"></span></div>
-          <div class="diff-columns ${viewMode === 'unified' ? 'is-unified' : ''}" data-diff-columns>
-            <div class="diff-pane"><header>Local <span data-local-count></span></header><div class="diff-scroll" data-side="local" tabindex="0" aria-label="Editable local file comparison pane"></div></div>
+          <div class="diff-columns" data-diff-columns>
+            <div class="diff-pane diff-local-pane"><header>Local <span data-local-count></span></header><div class="diff-scroll" data-side="local" tabindex="0" aria-label="Editable local file comparison pane"></div></div>
             <div class="diff-pane diff-remote-pane"><header>Remote <span data-remote-count></span></header><div class="diff-scroll" data-side="remote" tabindex="0" aria-label="Read-only remote file comparison pane"></div></div>
           </div>
           <nav class="diff-minimap" aria-label="Difference overview" data-diff-minimap></nav>
@@ -96,7 +97,7 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         const number = side === 'local' ? row.leftLine : row.rightLine
         const text = number == null ? '' : (side === 'local' ? local : remote).split('\n')[number] ?? ''
         const both = row.leftLine != null && row.rightLine != null
-        const range = both && row.changed ? inlineRange(local.split('\n')[row.leftLine] || '', remote.split('\n')[row.rightLine] || '', ignoreWhitespace) : null
+        const range = fileViewMode === 'comparison' && both && row.changed ? inlineRange(local.split('\n')[row.leftLine] || '', remote.split('\n')[row.rightLine] || '', ignoreWhitespace) : null
         const localSide = side === 'local'
         const language = host.dataset.language || extension
         let content = highlightSource(text, language)
@@ -104,22 +105,27 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
             const end = localSide ? range.leftEnd : range.rightEnd
             content = `${highlightSource(text.slice(0, range.start), language)}<mark class="diff-inline">${highlightSource(text.slice(range.start, end), language)}</mark>${highlightSource(text.slice(end), language)}`
         }
-        const hunkIndex = row.changed ? hunks.findIndex((hunk) => index >= hunk.start && index <= hunk.end) : -1
+        const hunkIndex = fileViewMode === 'comparison' && row.changed ? hunks.findIndex((hunk) => index >= hunk.start && index <= hunk.end) : -1
         const selected = hunkIndex >= 0 && hunkIndex === selectedHunk
-        const classes = [row.changed ? (localSide ? 'is-removed' : 'is-added') : '', selected ? 'is-selected-hunk' : ''].filter(Boolean).join(' ')
-        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>` : ''}</div>`
+        const classes = [fileViewMode === 'comparison' && row.changed ? (localSide ? 'is-removed' : 'is-added') : '', selected ? 'is-selected-hunk' : ''].filter(Boolean).join(' ')
+        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>` : ''}</div>`
         const editable = localSide ? ' contenteditable="true" role="textbox" aria-label="Local line ' + (number + 1) + '" spellcheck="false"' : ''
         const hunk = hunkIndex >= 0 ? hunks[hunkIndex] : null
-        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">≪</button>` : ''}` : ''}</div>`
+        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">←</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">≪</button>` : ''}` : ''}</div>`
     }
 
     const render = () => {
-        const sourceRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => !differencesOnly || row.changed)
-        const visible = viewMode === 'unified'
+        const sourceRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => fileViewMode !== 'comparison' || !differencesOnly || row.changed)
+        const isUnifiedComparison = fileViewMode === 'comparison' && comparisonLayout === 'unified'
+        const visible = isUnifiedComparison
             ? sourceRows.flatMap(({ row, index }) => row.changed && row.leftLine != null && row.rightLine != null
                 ? [{ row, index, side: 'local' }, { row, index, side: 'remote' }]
                 : [{ row, index, side: row.leftLine == null ? 'remote' : 'local' }])
-            : sourceRows.map((item) => ({ ...item, side: null }))
+            : fileViewMode === 'local'
+                ? sourceRows.filter(({ row }) => row.leftLine != null).map((item) => ({ ...item, side: 'local' }))
+                : fileViewMode === 'remote'
+                    ? sourceRows.filter(({ row }) => row.rightLine != null).map((item) => ({ ...item, side: 'remote' }))
+                    : sourceRows.map((item) => ({ ...item, side: null }))
         const viewport = 140
         const rowHeight = 28
         const paint = (pane, side) => {
@@ -142,10 +148,24 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         whitespaceButton.setAttribute('aria-pressed', String(ignoreWhitespace))
         whitespaceButton.title = ignoreWhitespace ? 'Whitespace-only differences are ignored' : 'Whitespace differences are shown'
         const viewButton = toolbar.querySelector('[data-diff-action="toggle-view"]')
-        viewButton.setAttribute('aria-label', viewMode === 'side' ? 'Switch to unified view' : 'Switch to side-by-side view')
-        viewButton.title = viewMode === 'side' ? 'Switch to unified view' : 'Switch to side-by-side view'
-        viewButton.disabled = viewMode === 'unified' && window.matchMedia('(max-width: 900px)').matches
-        columns.classList.toggle('is-unified', viewMode === 'unified')
+        viewButton.setAttribute('aria-label', comparisonLayout === 'side' ? 'Switch to unified view' : 'Switch to side-by-side view')
+        viewButton.title = comparisonLayout === 'side' ? 'Switch to unified view' : 'Switch to side-by-side view'
+        viewButton.disabled = fileViewMode !== 'comparison' || (comparisonLayout === 'unified' && window.matchMedia('(max-width: 900px)').matches)
+        toolbar.querySelectorAll('[data-diff-action="previous"], [data-diff-action="next"], [data-diff-action="toggle-only"], [data-diff-action="toggle-whitespace"]').forEach((button) => {
+            button.disabled = fileViewMode !== 'comparison'
+        })
+        host.querySelector('.diff-legend').classList.toggle('is-single-view', fileViewMode !== 'comparison')
+        columns.classList.toggle('is-unified', isUnifiedComparison)
+        columns.classList.toggle('is-local', fileViewMode === 'local')
+        columns.classList.toggle('is-remote', fileViewMode === 'remote')
+        viewModeControl?.querySelectorAll('[data-diff-mode]').forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.diffMode === fileViewMode))
+        })
+        const saveButton = actionsRoot?.querySelector('[data-viewer-action="save"]')
+        if (saveButton) {
+            saveButton.disabled = fileViewMode === 'remote'
+            saveButton.title = fileViewMode === 'remote' ? 'Switch to Local or Compare to save the local file' : 'Save local file'
+        }
     }
 
     const scrollToHunk = (index) => {
@@ -196,8 +216,9 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         else if (action === 'toggle-only') { differencesOnly = !differencesOnly; render() }
         else if (action === 'toggle-whitespace') { ignoreWhitespace = !ignoreWhitespace; compute() }
         else if (action === 'toggle-view') {
-            if (viewMode === 'side') viewMode = 'unified'
-            else if (!window.matchMedia('(max-width: 900px)').matches) viewMode = 'side'
+            if (fileViewMode !== 'comparison') return
+            if (comparisonLayout === 'side') comparisonLayout = 'unified'
+            else if (!window.matchMedia('(max-width: 900px)').matches) comparisonLayout = 'side'
             render()
         }
         const apply = event.target.closest('[data-apply-hunk]')
@@ -210,6 +231,17 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         if (row) {
             selectedHunk = hunks.findIndex((hunk) => Number(row.dataset.row) >= hunk.start && Number(row.dataset.row) <= hunk.end)
             render()
+        }
+    })
+    viewModeControl?.addEventListener('click', async (event) => {
+        const mode = event.target.closest('[data-diff-mode]')?.dataset.diffMode
+        if (mode !== 'local' && mode !== 'remote' && mode !== 'comparison') return
+        fileViewMode = mode
+        render()
+        try {
+            await onViewModeChange?.(mode)
+        } catch (error) {
+            status.textContent = `File view preference was not saved: ${error?.message || 'Unable to save the preference.'}`
         }
     })
 
@@ -233,7 +265,7 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     })
     let scrollFrame = false
     const onPaneScroll = (source, other) => {
-        if (viewMode === 'side') other.scrollTop = source.scrollTop
+        if (fileViewMode === 'comparison' && comparisonLayout === 'side') other.scrollTop = source.scrollTop
         const activeEditor = host.querySelector('.diff-code[contenteditable="true"]:focus')
         if (activeEditor) {
             const rowBounds = activeEditor.getBoundingClientRect()
@@ -266,7 +298,10 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     })
 
     const resize = window.matchMedia('(max-width: 900px)')
-    resize.addEventListener?.('change', (event) => { if (event.matches) viewMode = 'unified'; render() })
+    resize.addEventListener?.('change', (event) => {
+        comparisonLayout = event.matches ? 'unified' : 'side'
+        render()
+    })
     compute()
     return {
         setRemote(next) { remote = String(next ?? ''); compute() },

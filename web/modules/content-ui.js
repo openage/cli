@@ -25,6 +25,8 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     let activeSelectionVersion = 0
     let explorerTabs = []
     let activeExplorerTab = ''
+    let activeFileContext = null
+    let unregisterCopilotChatView = null
     try {
         const savedTabs = JSON.parse(localStorage.getItem('oa.explorer.tabs') || '{}')
         explorerTabs = Array.isArray(savedTabs.tabs) ? savedTabs.tabs : []
@@ -317,6 +319,9 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
     const renderDirectoryContent = async (path, entries, onOpenFolder, onOpenCrumb, onRefreshNav, metaSupport = {}) => {
         const renderVersion = ++directoryRenderVersion
+        unregisterCopilotChatView?.()
+        unregisterCopilotChatView = null
+        activeFileContext = null
         const stopFileWatch = () => {
             clearTimeout(fileWatchTimer)
             fileWatchTimer = null
@@ -408,14 +413,29 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             cwdRelativePath: '',
             fileCount: entries.filter((entry) => entry.type === 'file').length
         }
-
         const saveExplorerTabs = () => {
             try { localStorage.setItem('oa.explorer.tabs', JSON.stringify({ tabs: explorerTabs, active: activeExplorerTab })) } catch { /* tabs remain for this session */ }
+        }
+        const getExplorerTabLabel = (tab) => tab.type === 'file' ? tab.path || tab.title : tab.title
+        const getExplorerTabParts = (tab) => {
+            if (tab.type !== 'file') return { name: tab.title, folder: '' }
+            const parts = String(tab.path || tab.title || '').split(/[\\/]+/).filter(Boolean)
+            return { name: parts.pop() || tab.title, folder: parts.join('/') }
         }
         const renderTabStrip = () => {
             const strip = mainContent.querySelector('[data-explorer-tabbar]')
             if (!strip) return
-            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map((tab) => `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(tab.title)}" title="${escapeHtml(tab.title)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span><span class="explorer-tab-title">${escapeHtml(tab.title)}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${tab.pinned ? '●' : '○'}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(tab.title)}">×</button></div>`).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">+</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map((tab) => `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span>${escapeHtml(tab.title)}${tab.pinned ? ' •' : ''}</button>`).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
+            const renderTab = (tab) => {
+                const label = getExplorerTabLabel(tab)
+                const { name, folder } = getExplorerTabParts(tab)
+                return `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span><span class="explorer-tab-label"><span class="explorer-tab-title">${escapeHtml(name)}</span>${folder ? `<span class="explorer-tab-folder">${escapeHtml(folder)}</span>` : ''}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${tab.pinned ? '●' : '○'}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(label)}">×</button></div>`
+            }
+            const renderTabMenuItem = (tab) => {
+                const label = getExplorerTabLabel(tab)
+                return `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? '▰' : getFileIcon(tab.title)}</span>${escapeHtml(label)}${tab.pinned ? ' •' : ''}</button>`
+            }
+            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map(renderTab).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">+</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map(renderTabMenuItem).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
+            strip.querySelector('.explorer-tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
         const renderActionBar = () => {
             const toolbar = mainContent.querySelector('[data-explorer-toolbar]')
@@ -513,9 +533,10 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const specRunResult = specRunResults[specPath] || null
             generatedCurlCommand = ''
             activeTabActionsHtml = ''
+            const currentFileViewMode = metaSupport.getFileViewMode?.() || 'local'
             const actionBar = `
                             <div class="file-context-bar">
-                                <div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? escapeHtml(getFileIcon(entry.name)) : 'DIR'}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>
+                                ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? escapeHtml(getFileIcon(entry.name)) : 'DIR'}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>`}
                                 ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 7 9M12 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/></svg></button>` : ''}
                                 ${!isFile ? '<button type="button" class="copy-btn" data-add-file>Add File</button><button type="button" class="copy-btn" data-add-folder>Add Folder</button>' : ''}
                                 ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button">Save</button>` : ''}
@@ -594,18 +615,55 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     : ''
                 return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
             }).join('') : ''
-            const contextPanels = rootKind === 'assets' ? [] : rootKind === 'specs'
+            const copilotPanel = isFile && metaSupport.sendCopilotMessage ? [{
+                key: 'chat',
+                label: 'Chat',
+                content: `
+                    <section class="copilot-sidebar" data-file-copilot>
+                        <header class="copilot-sidebar-header">
+                            <strong>Chat about this file</strong>
+                        </header>
+                        <p class="copilot-file-context"><span>Open file</span><code>${escapeHtml(entry.path || entry.name)}</code></p>
+                        <div class="copilot-sidebar-conversation">
+                            <p class="copilot-sidebar-empty" data-file-copilot-empty>Ask Copilot about this file.</p>
+                            <div class="copilot-history-layout copilot-sidebar-history-layout" data-file-copilot-history hidden>
+                                <div class="copilot-messages copilot-sidebar-messages" data-file-copilot-messages role="log" aria-label="Copilot conversation" aria-live="polite"></div>
+                                <nav class="copilot-prompt-rail copilot-sidebar-prompt-rail" data-file-copilot-prompt-rail aria-label="Your prompts"></nav>
+                            </div>
+                        </div>
+                        <form class="copilot-sidebar-form" data-file-copilot-form>
+                            <div class="copilot-attachment-list" data-copilot-attachment-list aria-label="Attachments" hidden></div>
+                            <div class="copilot-attachment-controls">
+                                <input type="file" data-copilot-local-input multiple accept=".txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
+                                <button type="button" class="copilot-attach-button" data-copilot-local-button>Attach from computer</button>
+                                <button type="button" class="copilot-attach-button" data-copilot-workspace-button>Attach workspace files</button>
+                            </div>
+                            <label class="copilot-sidebar-input-label">Message Copilot
+                                <textarea name="message" rows="3" placeholder="Ask about this file…" required></textarea>
+                            </label>
+                            <div class="copilot-sidebar-form-actions">
+                                <span>Sent to the configured AI endpoint.</span>
+                                <button class="terminal-run" type="submit">Send</button>
+                            </div>
+                            <p class="copilot-sidebar-feedback" data-file-copilot-feedback role="status" aria-live="polite"></p>
+                        </form>
+                    </section>
+                `
+            }] : []
+            const contextPanels = rootKind === 'assets' ? copilotPanel : rootKind === 'specs'
                 ? [
                     { key: 'last-run', label: 'Last run', content: `<section class="detail-section"><h3>Last run result</h3><div data-spec-last-run data-spec-path="${escapeHtml(specPath)}">${renderSpecRunResult(specRunResult)}</div></section>` },
-                    { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` }
+                    { key: 'curl', label: 'cURL', content: `<section class="detail-section"><h3>Resolved cURL</h3><p class="summary">Generate a command with the current context and request values. Unresolved values will be requested before the command is shown.</p><pre class="terminal-output config-output spec-curl-output" data-spec-curl-output aria-live="polite">No cURL command generated yet.</pre><footer class="schema-actions"><button type="button" class="copy-btn" data-spec-curl-generate>Generate cURL</button><button type="button" class="copy-btn" data-spec-curl-copy disabled>Copy cURL</button></footer></section>` },
+                    ...copilotPanel
                 ]
                 : [
                     { key: 'remote', label: 'Remote', content: remotePanel },
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'schema', label: 'Schema', content: schemaPanel }] : []),
                     ...(isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? [{ key: 'logs', label: 'Logs', content: `<section class="detail-section remote-sync-logs"><h3>Remote operation logs</h3><div data-remote-sync-log-list>${renderRemoteSyncLogs(entry.path)}</div></section>` }] : []),
-                    ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : [])
+                    ...(hasChanges ? [{ key: 'changes', label: 'Uncommitted Changes', content: changesPanel }] : []),
+                    ...copilotPanel
                 ]
-            const contextSidebar = rootKind === 'assets' ? '' : `
+            const contextSidebar = contextPanels.length ? `
                 <aside class="file-detail-sidebar">
                     <div class="file-context-tabs" data-context-tabs>
                         <div class="file-context-tablist" role="tablist" aria-label="File context" data-context-tablist>
@@ -614,16 +672,17 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                         ${contextPanels.map((tab, index) => `<div class="file-context-tabpanel" role="tabpanel" id="file-context-panel-${tab.key}" aria-labelledby="file-context-tab-${tab.key}" data-context-panel="${tab.key}"${index === 0 ? '' : ' hidden'}>${tab.content}</div>`).join('')}
                     </div>
                 </aside>
-            `
+            ` : ''
 
             return `
                             <section class="file-detail-view" id="details-card">
                                 ${isFile ? `
-                                    <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}">
+                                    <div class="file-detail-columns${rootKind === 'assets' ? ' assets-file-detail-columns' : ''}${contextPanels.length ? ' has-context-sidebar' : ''}">
                                         <main class="file-detail-main">
                                             ${rootKind === 'assets' ? '' : '<p class="detail-feedback" data-meta-feedback aria-live="polite"></p>'}
                                             ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit">Save File</button>`}</form>`}
                                         </main>
+                                        ${contextPanels.length ? '<div class="file-detail-resizer" data-file-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="Resize file sidebar" tabindex="0"></div>' : ''}
                                         ${contextSidebar}
                                     </div>
                                 ` : `
@@ -688,7 +747,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         }
 
         let activeEntry = folderSummary
-        let activeContextTab = 'remote'
+        let activeContextTab = metaSupport.sendCopilotMessage ? 'chat' : 'remote'
         const startFileWatch = (entry, initialContent, diffViewer) => {
             stopFileWatch()
             if (entry.type !== 'file' || isImagePath(entry.name) || !metaSupport.loadFileContent) return
@@ -746,11 +805,52 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             fileWatchTimer = setTimeout(checkForFileChanges, 2000)
         }
         const bindDetailForms = (entry, metaPayload, state = {}) => {
+            unregisterCopilotChatView?.()
+            unregisterCopilotChatView = null
             const feedbackEl = detailsPane.querySelector('[data-meta-feedback]')
             const metaFileForm = detailsPane.querySelector('[data-meta-file-form]')
             const metaSectionForms = detailsPane.querySelectorAll('[data-meta-section-form]')
             const fileContentForm = detailsPane.querySelector('[data-file-content-form]')
             const specCodeEditor = detailsPane.querySelector('[data-spec-code-editor]')
+            const copilotPanel = detailsPane.querySelector('[data-file-copilot]')
+            if (copilotPanel && metaSupport.renderCopilotMessages && metaSupport.sendCopilotMessage) {
+                const messageHost = copilotPanel.querySelector('[data-file-copilot-messages]')
+                const historyLayout = copilotPanel.querySelector('[data-file-copilot-history]')
+                const promptRail = copilotPanel.querySelector('[data-file-copilot-prompt-rail]')
+                const emptyState = copilotPanel.querySelector('[data-file-copilot-empty]')
+                const textarea = copilotPanel.querySelector('textarea[name="message"]')
+                const form = copilotPanel.querySelector('[data-file-copilot-form]')
+                const feedback = copilotPanel.querySelector('[data-file-copilot-feedback]')
+                const attachmentList = copilotPanel.querySelector('[data-copilot-attachment-list]')
+                const renderMessages = () => {
+                    const messages = metaSupport.getCopilotMessages?.() || []
+                    emptyState.hidden = messages.length > 0
+                    historyLayout.hidden = messages.length === 0
+                    metaSupport.renderCopilotPendingAttachments?.(attachmentList)
+                    metaSupport.renderCopilotMessages(messageHost, messages, promptRail)
+                }
+                unregisterCopilotChatView = metaSupport.registerCopilotChatView?.(messageHost, renderMessages) || null
+                metaSupport.bindCopilotAttachmentControls?.(form)
+                form?.addEventListener('submit', async (event) => {
+                    event.preventDefault()
+                    const message = textarea.value.trim()
+                    if (!message) return
+                    const send = form.querySelector('[type="submit"]')
+                    textarea.value = ''
+                    send.disabled = true
+                    feedback.textContent = 'Working…'
+                    try {
+                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, section: rootKind })
+                        feedback.textContent = result?.ok ? `Completed with ${result.model}.` : (result?.setupError ? 'Authentication failed. Open Copilot to update AI settings.' : 'Request failed. See the response above for details.')
+                    } catch (error) {
+                        feedback.textContent = `Request failed: ${error?.message || 'Unable to contact Copilot.'}`
+                    } finally {
+                        send.disabled = false
+                        textarea.focus()
+                    }
+                })
+                renderMessages()
+            }
             if (specCodeEditor) {
                 const input = specCodeEditor.querySelector('.spec-code-input')
                 const highlight = specCodeEditor.querySelector('[data-code-highlight]')
@@ -888,14 +988,82 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                         : (index + (event.key === 'ArrowRight' ? 1 : -1) + contextTabButtons.length) % contextTabButtons.length
                 activateContextTab(contextTabButtons[nextIndex].dataset.contextTab, true)
             })
+            const fileSidebarResizer = detailsPane.querySelector('[data-file-sidebar-resizer]')
+            const fileDetailColumns = fileSidebarResizer?.closest('.file-detail-columns')
+            if (fileSidebarResizer && fileDetailColumns) {
+                const minWidth = 260
+                const maxWidth = 720
+                const getMaximumWidth = () => Math.min(maxWidth, Math.max(minWidth, fileDetailColumns.clientWidth - 360))
+                const applySidebarWidth = (requestedWidth) => {
+                    const widthValue = Number(requestedWidth)
+                    const width = Math.max(minWidth, Math.min(getMaximumWidth(), Math.round(Number.isFinite(widthValue) ? widthValue : 380)))
+                    fileDetailColumns.style.setProperty('--file-sidebar-width', `${width}px`)
+                    fileSidebarResizer.setAttribute('aria-valuemin', String(minWidth))
+                    fileSidebarResizer.setAttribute('aria-valuemax', String(getMaximumWidth()))
+                    fileSidebarResizer.setAttribute('aria-valuenow', String(width))
+                    fileSidebarResizer.setAttribute('aria-valuetext', `${width} pixels`)
+                    return width
+                }
+                const persistSidebarWidth = async (width) => {
+                    try {
+                        await metaSupport.saveFileSidebarWidth?.(width)
+                    } catch (error) {
+                        if (metaSupport.reportLayoutError) metaSupport.reportLayoutError(error)
+                        else console.error('Unable to save file sidebar width.', error)
+                    }
+                }
+                applySidebarWidth(metaSupport.getFileSidebarWidth?.() ?? 380)
+
+                let activePointerId = null
+                const onPointerMove = (event) => {
+                    if (event.pointerId === activePointerId) {
+                        applySidebarWidth(fileDetailColumns.getBoundingClientRect().right - event.clientX)
+                    }
+                }
+                const onPointerEnd = async (event) => {
+                    if (event.pointerId !== activePointerId) return
+                    const pointerId = activePointerId
+                    if (event.type === 'pointerup') {
+                        applySidebarWidth(fileDetailColumns.getBoundingClientRect().right - event.clientX)
+                    }
+                    activePointerId = null
+                    fileSidebarResizer.removeEventListener('pointermove', onPointerMove)
+                    fileSidebarResizer.removeEventListener('pointerup', onPointerEnd)
+                    fileSidebarResizer.removeEventListener('pointercancel', onPointerEnd)
+                    if (fileSidebarResizer.hasPointerCapture?.(pointerId)) fileSidebarResizer.releasePointerCapture(pointerId)
+                    await persistSidebarWidth(Number(fileSidebarResizer.getAttribute('aria-valuenow')))
+                }
+                fileSidebarResizer.addEventListener('pointerdown', (event) => {
+                    if (event.button !== 0 || activePointerId !== null) return
+                    event.preventDefault()
+                    activePointerId = event.pointerId
+                    fileSidebarResizer.setPointerCapture(event.pointerId)
+                    fileSidebarResizer.addEventListener('pointermove', onPointerMove)
+                    fileSidebarResizer.addEventListener('pointerup', onPointerEnd)
+                    fileSidebarResizer.addEventListener('pointercancel', onPointerEnd)
+                })
+                fileSidebarResizer.addEventListener('keydown', async (event) => {
+                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                    event.preventDefault()
+                    const increment = event.shiftKey ? 40 : 16
+                    const delta = event.key === 'ArrowLeft' ? increment : -increment
+                    await persistSidebarWidth(applySidebarWidth(Number(fileSidebarResizer.getAttribute('aria-valuenow')) + delta))
+                })
+            }
             const diffHost = detailsPane.querySelector('[data-diff-host]')
             let diffViewer = null
             if (diffHost && metaSupport.loadRemoteFile) {
+                const viewModeControl = mainContent.querySelector('[data-file-view-mode-control]')
                 diffViewer = createDiffViewer({
                     host: diffHost,
                     path: entry.path,
                     localText: state.fileContent ?? '',
                     remoteText: state.remoteContent ?? '',
+                    viewModeControl,
+                    initialViewMode: metaSupport.getFileViewMode?.() || 'local',
+                    onViewModeChange: async (mode) => {
+                        await metaSupport.saveFileViewMode?.(mode)
+                    },
                     onSave: async (content) => {
                         const saved = await metaSupport.saveFileContent({ path: entry.path, content })
                         return saved?.ok ? saved : { ok: false, error: saved?.error || 'Unable to save local file.' }
@@ -1054,12 +1222,15 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             startFileWatch(entry, state.fileContent, diffViewer)
         }
 
-        const selectEntry = async (entry, contextTab = 'remote') => {
+        const selectEntry = async (entry, contextTab = '') => {
             const selectionVersion = ++activeSelectionVersion
             stopFileWatch()
             activeEntry = entry
+            activeFileContext = entry.type === 'file'
+                ? { path: entry.path, name: entry.name, section: metaSupport.section || 'data' }
+                : null
             updateExplorerTab(entry)
-            activeContextTab = contextTab
+            activeContextTab = contextTab || (entry.type === 'file' && metaSupport.sendCopilotMessage ? 'chat' : 'remote')
             const nextFolderContents = entry.type === 'directory' && entry.path !== path
                 ? ((await metaSupport.loadEntries?.(entry.path)) || [])
                 : entries
@@ -1772,6 +1943,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     return {
         renderHome,
         renderDirectoryContent,
+        getOpenFileContext: () => activeFileContext ? { ...activeFileContext } : null,
         recordSpecRunResult: (command, result, selectedSpecPath = '') => {
             if (!/^\s*oa\s+test\b/i.test(String(command || ''))) return
             const specPath = normalizeSpecPath(selectedSpecPath || specPathFromCommand(command))

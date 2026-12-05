@@ -1,8 +1,19 @@
 import { escapeHtml } from './utils.js'
 
-export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, setPendingCommand }) => {
+import { createPanePositionControl } from './pane-position-ui.js'
+
+export const createTerminalUi = ({
+    terminalHost,
+    onExecute,
+    getPendingCommand,
+    setPendingCommand,
+    getPosition = () => 'right',
+    onPositionChange = () => {},
+    onResult = () => {}
+}) => {
     let terminalInputEl = null
     let terminalOutputEl = null
+    let panePositionControl = null
     let runCount = 0
     const ANSI_COLOR_NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
 
@@ -201,14 +212,18 @@ export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, s
         append(`$ ${command}`)
         terminalInputEl.disabled = true
 
+        let result
         try {
-            const result = await onExecute(command)
+            result = await onExecute(command)
             if (result.stdout) append(result.stdout.trim())
             if (result.stderr) append(result.stderr.trim(), 'err')
             append(`exit ${result.code}`)
         } catch {
-            append('Could not execute command.', 'err')
+            const message = 'Could not execute command.'
+            append(message, 'err')
+            result = { stdout: '', stderr: message, code: 1 }
         } finally {
+            onResult({ command, result })
             terminalInputEl.disabled = false
             terminalInputEl.focus()
             setPendingCommand(terminalInputEl.value)
@@ -221,7 +236,10 @@ export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, s
           <section class="terminal-box">
             <div class="terminal-head">
               <h3>Terminal</h3>
-              <button id="terminal-clear" type="button" class="terminal-clear">Clear</button>
+              <div class="terminal-head-actions">
+                <div class="terminal-position-control"><span>Pane</span><div data-terminal-position-control></div></div>
+                <button id="terminal-clear" type="button" class="terminal-clear">Clear</button>
+              </div>
             </div>
             <p class="summary">Shortcuts: Ctrl+Enter run, Ctrl+L clear</p>
             <pre id="terminal-output" class="terminal-output"></pre>
@@ -237,6 +255,12 @@ export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, s
 
         terminalInputEl = document.querySelector('#terminal-input')
         terminalOutputEl = document.querySelector('#terminal-output')
+        panePositionControl = createPanePositionControl({
+            label: 'Terminal',
+            position: getPosition(),
+            onChange: onPositionChange
+        })
+        terminalHost.querySelector('[data-terminal-position-control]').append(panePositionControl.element)
         clear()
 
         document.querySelector('#terminal-form').addEventListener('submit', async (event) => {
@@ -273,6 +297,10 @@ export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, s
         }
     }
 
+    const setPosition = (position) => {
+        panePositionControl?.setPosition(position)
+    }
+
     const upsertLocalPath = (relativePath) => {
         const rawPath = String(relativePath || '').trim()
         if (!rawPath) return
@@ -300,6 +328,7 @@ export const createTerminalUi = ({ terminalHost, onExecute, getPendingCommand, s
 
     return {
         render,
+        setPosition,
         setCommand,
         upsertLocalPath
     }

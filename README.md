@@ -48,6 +48,7 @@ To sync a folder with a remote service, add a `.oa/remote.json` file describing 
 - `oa config [key] [value]` - View or manage configuration
 - `oa data <store/key?> [value?]` - Manage data stores for test inputs/outputs
 - `oa script <path>` - Execute custom scripts
+- `oa copilot [message]` - Chat with the workspace Copilot or send one request
 - `oa login` / `oa logout` - Manage authentication
 
 Use `--help` with any command for detailed options:
@@ -56,6 +57,7 @@ oa pull --help
 ```
 
 For a feature-by-feature overview and how each capability works, see [Key features and mechanisms](./docs/features-and-mechanisms.md).
+For task-oriented instructions, see the [OA CLI User Manual](./docs/user-manual.md).
 
 ## Configuration
 
@@ -73,7 +75,14 @@ oa config logger.level debug
 
 # Set and encrypt a sensitive value
 oa config credentials.password mysecret --encrypt
+
+# Configure the OpenAI-compatible Copilot endpoint and encrypt its optional token
+oa config ai.endpoint http://localhost:20128/v1
+oa config ai.type openai-compatible
+oa config ai.token "your-token" --encrypt
 ```
+
+The local endpoint and type are initialized to `http://localhost:20128/v1` and `openai-compatible`. See [Copilot](./docs/features/copilot.md) for CLI and Web usage, supported actions, and configuration details.
 
 Settings support dot-notation for nested properties and environment-specific overrides.
 

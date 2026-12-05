@@ -142,3 +142,51 @@ test('file API creates new files without overwriting existing files', async () =
     const invalid = await handle('../outside.txt')
     assert.equal(invalid.statusCode, 400)
 })
+
+test('file API rejects workspace symlinks that resolve outside the workspace', async (t) => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-file-api-symlink-'))
+    const contentRoot = path.join(tempDir, 'content')
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-file-api-outside-'))
+    t.after(() => {
+        fs.rmSync(tempDir, { recursive: true, force: true })
+        fs.rmSync(outsideDir, { recursive: true, force: true })
+    })
+    fs.mkdirSync(contentRoot, { recursive: true })
+    const outsideFile = path.join(outsideDir, 'private.txt')
+    fs.writeFileSync(outsideFile, 'outside workspace')
+    const linkedDirectory = path.join(contentRoot, 'linked')
+    try {
+        fs.symlinkSync(outsideDir, linkedDirectory, process.platform === 'win32' ? 'junction' : 'dir')
+    } catch (error) {
+        t.skip(`Directory symlinks are unavailable: ${error.message}`)
+        return
+    }
+
+    const fileApi = await import('../web/apis/file.js')
+    const file = {
+        path: (value) => {
+            if (value === '$cwd') return tempDir
+            if (value === '$content') return contentRoot
+            if (value.startsWith('$content/')) return path.join(contentRoot, value.slice('$content/'.length))
+            return path.join(tempDir, value)
+        }
+    }
+    const withinFolder = (base, candidate) => {
+        const rel = path.relative(base, candidate)
+        return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+    }
+    const res = makeRes()
+    fileApi.handleFileApi({
+        req: makeReq(`/api/file?path=${encodeURIComponent('$content/linked/private.txt')}`),
+        res,
+        configFolder: tempDir,
+        resolveApiDirectoryTarget: (configFolder, subPath) => (String(subPath || '').trim().startsWith('$') ? file.path(subPath) : path.join(configFolder, subPath)),
+        withinFolder,
+        file,
+        toPosix: (value = '') => value.replaceAll('\\', '/'),
+        logger: () => { }
+    })
+
+    assert.equal(res.statusCode, 400)
+    assert.equal(JSON.parse(res.body).error, 'Invalid file path.')
+})

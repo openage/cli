@@ -19,7 +19,7 @@
         </div>
         <div id="progress-details" class="progress-details">Starting operation...</div>
     </div>
-    <div class="app has-terminal">
+    <div class="app">
         <aside class="sidebar left-sidebar">
             <div class="activity-rail">
                 <a id="brand-link" class="activity-brand" href="#" title="OA CLI" aria-label="OA CLI">
@@ -40,17 +40,33 @@
                             <path d="M3 6v12c0 1.7 4 3 9 3s9-1.3 9-3V6M3 12c0 1.7 4 3 9 3s9-1.3 9-3" />
                         </svg>
                     </button>
+                    <button type="button" class="activity-root" data-root="specs" title="Specs Explorer"
+                        aria-label="Specs Explorer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <path d="M14 2v6h6M10 13l-2 2 2 2m4 0 2-2-2-2" />
+                        </svg>
+                    </button>
                     <button type="button" class="activity-root" data-root="assets" title="Assets Explorer"
                         aria-label="Assets Explorer">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />
-                            <path d="M3 10h18" />
+                            <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+                            <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
                         </svg>
                     </button>
+                    <span class="activity-divider" aria-hidden="true"></span>
+                    <button type="button" class="activity-root" data-root="copilot" title="Copilot"
+                        aria-label="Copilot">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="m12 2 1.8 7.2L21 11l-7.2 1.8L12 20l-1.8-7.2L3 11l7.2-1.8L12 2Z" />
+                            <path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L17 18l2-.8.8-2.2Z" />
+                        </svg>
+                    </button>
+                    <span class="activity-divider" aria-hidden="true"></span>
                     <button type="button" class="activity-root" data-root="monitor" title="Monitor"
                         aria-label="Monitor">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 12h4l2.5-7 5 14 2.5-7h4" />
+                            <path d="M3 12h4l3-7 4 14 3-7h4" />
                         </svg>
                     </button>
                     <button type="button" class="activity-root" data-root="logs" title="Logs"
@@ -58,13 +74,6 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M5 3h14v18H5z" />
                             <path d="M8 7h.01M11 7h5M8 12h.01M11 12h5M8 17h.01M11 17h5" />
-                        </svg>
-                    </button>
-                    <button type="button" class="activity-root" data-root="specs" title="Specs Explorer"
-                        aria-label="Specs Explorer">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3" />
-                            <path d="M7 16h10" />
                         </svg>
                     </button>
                 </nav>
@@ -164,12 +173,40 @@
                     <div id="dir-list"></div>
                 </div>
             </div>
+            <section id="left-pane" class="explorer-pane left-dock-pane is-hidden">
+                <div id="left-pane-tabs" class="pane-tabs is-hidden" role="group" aria-label="Left pane tools">
+                    <button type="button" class="pane-tab" data-dock-tool="copilot" aria-pressed="false">Copilot</button>
+                    <button type="button" class="pane-tab" data-dock-tool="terminal" aria-pressed="false">Terminal</button>
+                </div>
+                <section id="copilot-left-slot" class="dock-tool is-hidden"></section>
+                <section id="terminal-left-slot" class="dock-tool is-hidden">
+                    <div id="terminal-host"></div>
+                </section>
+            </section>
         </aside>
-        <main class="main">
+        <main id="main-pane" class="main">
             <section id="main-content"></section>
+            <section id="terminal-result-pane" class="terminal-result-pane is-hidden" aria-live="polite"></section>
+            <section id="terminal-middle-pane" class="terminal-middle-pane is-hidden"></section>
         </main>
-        <aside class="sidebar terminal-sidebar">
-            <div id="terminal-host"></div>
+        <aside id="right-pane" class="sidebar right-pane is-hidden">
+            <div id="right-pane-tabs" class="pane-tabs is-hidden" role="group" aria-label="Right pane tools">
+                <button type="button" class="pane-tab" data-dock-tool="copilot" aria-pressed="false">Copilot</button>
+                <button type="button" class="pane-tab" data-dock-tool="terminal" aria-pressed="false">Terminal</button>
+            </div>
+            <section id="copilot-right-slot" class="dock-tool is-hidden"></section>
+            <section id="terminal-right-slot" class="dock-tool is-hidden"></section>
+            <div id="right-pane-resizer" class="right-pane-resizer" role="separator" aria-label="Resize right pane"
+                aria-orientation="vertical" aria-valuemin="260" aria-valuemax="720" aria-valuenow="380" tabindex="0">
+            </div>
+        </aside>
+        <aside id="bottom-pane" class="sidebar bottom-pane is-hidden">
+            <div id="bottom-pane-tabs" class="pane-tabs is-hidden" role="group" aria-label="Bottom pane tools">
+                <button type="button" class="pane-tab" data-dock-tool="copilot" aria-pressed="false">Copilot</button>
+                <button type="button" class="pane-tab" data-dock-tool="terminal" aria-pressed="false">Terminal</button>
+            </div>
+            <section id="copilot-bottom-slot" class="dock-tool is-hidden"></section>
+            <section id="terminal-bottom-host" class="dock-tool is-hidden"></section>
         </aside>
     </div>
 

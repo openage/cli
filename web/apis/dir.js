@@ -52,11 +52,18 @@ export const handleDirApi = ({
             const normalizedPath = toPosix(relPath)
             const absolutePath = path.join(target, entry.name)
             let modifiedAt = null
-            try { modifiedAt = fs.statSync(absolutePath).mtime.toISOString() } catch { /* listing remains useful if stat fails */ }
+            let sizeBytes = null
+            try {
+                const stat = fs.statSync(absolutePath)
+                modifiedAt = stat.mtime.toISOString()
+                sizeBytes = stat.size
+            } catch { /* listing remains useful if stat fails */ }
             return {
                 name: entry.name,
                 path: normalizedPath,
                 type: entryType,
+                isSymbolicLink: entry.isSymbolicLink(),
+                sizeBytes,
                 webPath: `/${normalizedPath.split('/').map((part) => encodeURIComponent(part)).join('/')}`,
                 mimeType: entryType === 'directory' ? 'inode/directory' : getMimeTypeForPath(entry.name),
                 modifiedAt,

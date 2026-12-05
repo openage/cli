@@ -1,6 +1,6 @@
 # OA CLI features
 
-This is the feature index for the OA CLI. Each page focuses on one feature and explains its architecture and practical use cases. For command syntax and quick-start instructions, see the [README](../README.md).
+This is the feature index for the OA CLI. Each page focuses on one feature and explains its architecture and practical use cases. For command syntax and quick-start instructions, see the [README](../README.md); for task-oriented instructions, see the [OA CLI User Manual](./user-manual.md).
 
 | Feature | Description |
 | --- | --- |
@@ -8,6 +8,7 @@ This is the feature index for the OA CLI. Each page focuses on one feature and e
 | [Workspace and environments](./features/workspace-and-environments.md) | How the working directory, environment, and path aliases are selected. |
 | [Authentication and context](./features/authentication-and-context.md) | How sessions are created and application context is made available to requests. |
 | [Configuration](./features/configuration.md) | How persistent settings, environment overrides, and encrypted values work. |
+| [Copilot](./features/copilot.md) | How to use the AI assistant from the CLI and Web workspace with bounded workspace tools. |
 | [Workflow data](./features/workflow-data.md) | How named JSON stores supply reusable workflow values. |
 | [Remote pull and push](./features/remote-pull-and-push.md) | How records move between HTTP services and local content files. |
 | [Monit](./features/monit.md) | Poll mapped JSON files, validate queued pushes, pull safe remote changes, and review conflicts. |
