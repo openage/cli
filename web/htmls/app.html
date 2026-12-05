@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OA CLI Docs</title>
-    <link rel="stylesheet" href="../css/fontawesome.min.css" />
+    <link rel="stylesheet" href="../css/tabler-icons.min.css" />
     <link rel="stylesheet" href="../styles.css" />
 </head>
 
@@ -30,44 +30,38 @@
                 <nav id="activity-bar" class="activity-bar" aria-label="Primary navigation">
                     <button type="button" class="activity-root is-active" data-root="home" title="Home"
                         aria-label="Home">
-                        <i class="codicon fa-solid fa-house fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-home" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="activity-root" data-root="data" title="Data Explorer"
                         aria-label="Data Explorer">
-                        <i class="codicon fa-solid fa-database fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-database" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="activity-root" data-root="specs" title="Specs Explorer"
                         aria-label="Specs Explorer">
-                        <i class="codicon fa-solid fa-file-code fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-file-code" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="activity-root" data-root="assets" title="Assets Explorer"
                         aria-label="Assets Explorer">
-                        <i class="codicon fa-solid fa-layer-group fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-stack-2" aria-hidden="true"></i>
                     </button>
-                    <span class="activity-divider" aria-hidden="true"></span>
-                    <button type="button" class="activity-root" data-root="copilot" title="Copilot"
-                        aria-label="Copilot">
-                        <i class="codicon fa-solid fa-robot fa-fw" aria-hidden="true"></i>
-                    </button>
-                    <span class="activity-divider" aria-hidden="true"></span>
-                    <button type="button" class="activity-root" data-root="monitor" title="Monitor"
-                        aria-label="Monitor">
-                        <i class="codicon fa-solid fa-wave-square fa-fw" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="activity-root" data-root="logs" title="Logs"
-                        aria-label="Logs">
-                        <i class="codicon fa-solid fa-rectangle-list fa-fw" aria-hidden="true"></i>
+                    <button type="button" class="activity-root" data-root="copilot" title="Chat"
+                        aria-label="Chat">
+                        <i class="ui-icon ti ti-robot" aria-hidden="true"></i>
                     </button>
                 </nav>
+                <div class="activity-more-wrap">
+                    <button type="button" id="activity-more-toggle" class="activity-root activity-more-toggle" aria-label="More"
+                        title="More" aria-haspopup="true" aria-expanded="false" aria-controls="activity-more-menu">
+                        <span class="activity-more-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    </button>
+                    <div id="activity-more-menu" class="activity-more-menu" role="menu" aria-label="More navigation" hidden>
+                        <button type="button" class="activity-more-item" data-root="monitor" role="menuitem" title="Monitor" aria-label="Monitor"><i class="ui-icon ti ti-activity" aria-hidden="true"></i><span>Monitor</span></button>
+                        <button type="button" class="activity-more-item" data-root="logs" role="menuitem" title="Logs" aria-label="Logs"><i class="ui-icon ti ti-list" aria-hidden="true"></i><span>Logs</span></button>
+                        <button type="button" class="activity-more-item" id="terminal-toggle-tab" role="menuitem" title="Show Terminal" aria-label="Show Terminal"><i class="ui-icon ti ti-terminal-2" aria-hidden="true"></i><span class="activity-more-item-label">Show Terminal</span></button>
+                        <div id="more-source-control" class="activity-more-source-control"></div>
+                    </div>
+                </div>
                 <div class="activity-utilities" aria-label="Workspace and appearance">
-                    <button id="terminal-toggle-tab" class="topbar-icon-btn terminal-toggle-tab" type="button"
-                        title="Hide Terminal" aria-label="Hide Terminal">
-                        <i class="codicon fa-solid fa-window-minimize fa-fw" aria-hidden="true"></i>
-                    </button>
-                    <button id="user-avatar" type="button" class="avatar-btn is-logged-out" title="Sign in"
-                        aria-label="Sign in" aria-haspopup="dialog" aria-expanded="false">
-                        <i class="codicon fa-solid fa-right-to-bracket fa-fw" aria-hidden="true"></i>
-                    </button>
                     <section id="user-popup" class="user-popup hidden" role="dialog" aria-label="User and session">
                         <header class="user-popup-heading">
                             <div class="user-popup-identity">
@@ -97,7 +91,11 @@
                 <div class="activity-bottom">
                     <button type="button" class="activity-root" id="preferences-root" data-root="preferences"
                         title="Preferences" aria-label="Preferences">
-                        <i class="codicon fa-solid fa-gear fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-settings" aria-hidden="true"></i>
+                    </button>
+                    <button id="user-avatar" type="button" class="avatar-btn is-logged-out" title="Sign in"
+                        aria-label="Sign in" aria-haspopup="dialog" aria-expanded="false">
+                        <i class="ui-icon ti ti-login" aria-hidden="true"></i>
                     </button>
                 </div>
                 <footer id="status-bar" class="status-bar activity-status-bar"></footer>
@@ -109,19 +107,23 @@
                         <h1 id="page-title">Overview</h1>
                         <div id="header-breadcrumb" class="header-breadcrumb"></div>
                     </div>
-                    <button type="button" id="explorer-collapse" class="icon-button" title="Hide Explorer"
-                        aria-label="Hide Explorer">‹</button>
+                    <div class="explorer-heading-actions">
+                        <button type="button" id="quick-open-trigger" class="icon-button" title="Quick Open (Ctrl/Cmd+P)"
+                            aria-label="Quick Open"><i class="ui-icon ti ti-search" aria-hidden="true"></i></button>
+                        <button type="button" id="explorer-collapse" class="icon-button" title="Hide Explorer"
+                            aria-label="Hide Explorer">‹</button>
+                    </div>
                 </div>
                 <section id="preferences-appearance" class="preferences-appearance" hidden>
                     <h4>Appearance</h4>
                     <button id="theme-mode-btn" type="button" class="nav-link appearance-action"
                         title="Switch to Light Mode">
-                        <i class="codicon fa-solid fa-circle-half-stroke fa-fw nav-icon" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-contrast-2 nav-icon" aria-hidden="true"></i>
                         <span id="theme-mode-label">Switch to Light Mode</span>
                     </button>
                     <button id="theme-picker-btn" type="button" class="nav-link appearance-action"
                         title="Themes & Color Options">
-                        <i class="codicon fa-solid fa-paintbrush fa-fw nav-icon" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-brush nav-icon" aria-hidden="true"></i>
                         <span>Themes & Color Options</span>
                     </button>
                 </section>
@@ -147,8 +149,8 @@
         </main>
         <aside id="right-pane" class="sidebar right-pane is-hidden">
             <div id="right-pane-tabs" class="pane-tabs is-hidden" role="group" aria-label="Right pane tools">
-                <button type="button" class="pane-tab" data-dock-tool="copilot" aria-pressed="false">Copilot</button>
-                <button type="button" class="pane-tab" data-dock-tool="terminal" aria-pressed="false">Terminal</button>
+                <button type="button" class="pane-tab" data-dock-tool="copilot" aria-label="Copilot" title="Copilot" aria-pressed="false"><i class="ui-icon ti ti-robot" aria-hidden="true"></i><span>Copilot</span></button>
+                <button type="button" class="pane-tab" data-dock-tool="terminal" aria-label="Terminal" title="Terminal" aria-pressed="false"><i class="ui-icon ti ti-terminal-2" aria-hidden="true"></i><span>Terminal</span></button>
             </div>
             <section id="copilot-right-slot" class="dock-tool is-hidden"></section>
             <section id="terminal-right-slot" class="dock-tool is-hidden"></section>
@@ -171,11 +173,11 @@
     <div id="theme-panel" class="theme-panel hidden" role="dialog" aria-label="Theme Customization">
         <div class="theme-panel-header">
             <div class="theme-panel-title">
-                <i class="codicon fa-solid fa-paintbrush fa-fw" aria-hidden="true"></i>
+                <i class="ui-icon ti ti-brush" aria-hidden="true"></i>
                 <span>Theme & Appearance</span>
             </div>
             <button id="theme-panel-close" type="button" class="theme-panel-close-btn"
-                aria-label="Close theme panel"><i class="codicon fa-solid fa-xmark fa-fw" aria-hidden="true"></i></button>
+                aria-label="Close theme panel"><i class="ui-icon ti ti-x" aria-hidden="true"></i></button>
         </div>
 
         <div class="theme-panel-body">
@@ -184,15 +186,15 @@
                 <span class="theme-group-label">Color Mode</span>
                 <div class="theme-mode-tabs" role="tablist">
                     <button type="button" class="theme-mode-tab" data-mode="light" role="tab">
-                        <i class="codicon fa-solid fa-circle-half-stroke fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-contrast-2" aria-hidden="true"></i>
                         <span>Light</span>
                     </button>
                     <button type="button" class="theme-mode-tab active" data-mode="dark" role="tab">
-                        <i class="codicon fa-solid fa-circle-half-stroke fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-contrast-2" aria-hidden="true"></i>
                         <span>Dark</span>
                     </button>
                     <button type="button" class="theme-mode-tab" data-mode="system" role="tab">
-                        <i class="codicon fa-solid fa-window-maximize fa-fw" aria-hidden="true"></i>
+                        <i class="ui-icon ti ti-window-maximize" aria-hidden="true"></i>
                         <span>Auto</span>
                     </button>
                 </div>

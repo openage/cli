@@ -14,7 +14,7 @@ oa serve
 
 The workflows below use the browser's Data Explorer, Specs Explorer, Context and Config views, Monitor view, Copilot, and Terminal. Copilot and Terminal can be docked in different panes.
 
-Web buttons show their function on hover and include a keyboard shortcut when one is available. Use **Ctrl/Cmd+S** to save the open file, **Ctrl/Cmd+Enter** to send a Copilot message or run a focused Terminal command, **Ctrl/Cmd+L** to clear focused Terminal output, and **Alt+Up**/**Alt+Down** to navigate file differences.
+Web buttons show their function on hover and include a keyboard shortcut when one is available. Use **Ctrl/Cmd+S** to save the open file, **Ctrl/Cmd+Enter** to send a Copilot message or run a focused Terminal command, **Ctrl/Cmd+L** to clear focused Terminal output, and **Alt+Up**/**Alt+Down** to navigate file differences. Press **Ctrl+P** (Mac: **Cmd+P**) to open Quick Open for fast file navigation; typing a filename fuzzy-searches project files. Prefix a query with **>** for Command Palette mode, **:** to go to a line number, **@** to go to a symbol in the current file, or **#** to search symbols across the workspace.
 
 ## Use case 1: Confirm the active account and workspace
 

@@ -1,4 +1,4 @@
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
 export const escapeHtml = (value = '') => String(value)
     .replaceAll('&', '&amp;')
@@ -95,5 +95,5 @@ export const getFileIcon = (fileName) => {
         yml: 'file-code',
         zip: 'file-zip'
     }
-    return codicon(Object.hasOwn(icons, ext) ? icons[ext] : 'file', 'file-kind-icon')
+    return tablerIcon(Object.hasOwn(icons, ext) ? icons[ext] : 'file', 'file-kind-icon')
 }

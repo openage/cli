@@ -1,5 +1,5 @@
 import { calculateDiffRows, getChangedHunks, inlineRange } from './diff-engine.js'
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
 const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
@@ -39,22 +39,22 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
     }
 
     host.innerHTML = `
-        <section class="diff-viewer" aria-label="File comparison">
+        <section class="diff-viewer is-local" aria-label="Local file">
           <div class="diff-toolbar" role="toolbar" aria-label="Comparison controls">
-            <button type="button" data-diff-action="previous" data-keyboard-shortcut="alt+arrowup" aria-label="Previous difference" title="Previous difference">${codicon('chevron-up')}</button>
+            <button type="button" data-diff-action="previous" data-keyboard-shortcut="alt+arrowup" aria-label="Previous difference" title="Previous difference">${tablerIcon('chevron-up')}</button>
             <span class="diff-count" data-diff-count aria-live="polite"></span>
-            <button type="button" data-diff-action="next" data-keyboard-shortcut="alt+arrowdown" aria-label="Next difference" title="Next difference">${codicon('chevron-down')}</button>
-            <button type="button" data-diff-action="toggle-only" aria-label="Differences only" title="Show differences only" aria-pressed="false">${codicon('filter')}</button>
-            <button type="button" data-diff-action="toggle-whitespace" aria-label="Ignore whitespace" title="Whitespace-only differences are ignored" aria-pressed="true">${codicon('whitespace')}</button>
-            <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view">${codicon('split-horizontal')}</button>
+            <button type="button" data-diff-action="next" data-keyboard-shortcut="alt+arrowdown" aria-label="Next difference" title="Next difference">${tablerIcon('chevron-down')}</button>
+            <button type="button" data-diff-action="toggle-only" aria-label="Differences only" title="Show differences only" aria-pressed="false">${tablerIcon('filter')}</button>
+            <button type="button" data-diff-action="toggle-whitespace" aria-label="Ignore whitespace" title="Whitespace-only differences are ignored" aria-pressed="true">${tablerIcon('whitespace')}</button>
+            <button type="button" data-diff-action="toggle-view" aria-label="Switch to unified view" title="Switch to unified view">${tablerIcon('split-horizontal')}</button>
           </div>
-          <div class="diff-legend"><span class="diff-added-key">Remote change</span><span class="diff-removed-key">Local change</span><span data-diff-status aria-live="polite"></span></div>
+          <div class="diff-legend"><span class="diff-added-key">Remote change</span><span class="diff-removed-key">Local change</span></div>
           <div class="diff-columns" data-diff-columns>
             <div class="diff-pane diff-local-pane"><header>Local <span data-local-count></span></header><div class="diff-scroll" data-side="local" tabindex="0" aria-label="Editable local file comparison pane"></div></div>
             <div class="diff-pane diff-remote-pane"><header>Remote <span data-remote-count></span></header><div class="diff-scroll" data-side="remote" tabindex="0" aria-label="Read-only remote file comparison pane"></div></div>
           </div>
           <nav class="diff-minimap" aria-label="Difference overview" data-diff-minimap></nav>
-          <footer class="diff-footer"><label class="diff-language-label">Language
+          <footer class="diff-footer"><div class="diff-footer-status"><span data-diff-view-status></span><span data-diff-status role="status" aria-live="polite"></span></div><label class="diff-language-label">Language
             <select data-diff-language aria-label="Syntax highlighting language">
               <option value="auto">Auto</option><option value="json">JSON</option><option value="text">Plain text</option>
             </select>
@@ -62,10 +62,12 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         </section>`
 
     const toolbar = host.querySelector('.diff-toolbar')
+    const viewer = host.querySelector('.diff-viewer')
     const columns = host.querySelector('[data-diff-columns]')
     const localPane = host.querySelector('[data-side="local"]')
     const remotePane = host.querySelector('[data-side="remote"]')
     const status = host.querySelector('[data-diff-status]')
+    const viewStatus = host.querySelector('[data-diff-view-status]')
     const detailView = host.closest('.file-detail-view')
     const actionsRoot = host.closest('#main-content') || detailView
     const sidebarButton = actionsRoot?.querySelector('[data-viewer-action="sidebar"]')
@@ -111,10 +113,10 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         const hunkIndex = fileViewMode === 'comparison' && row.changed ? hunks.findIndex((hunk) => index >= hunk.start && index <= hunk.end) : -1
         const selected = hunkIndex >= 0 && hunkIndex === selectedHunk
         const classes = [fileViewMode === 'comparison' && row.changed ? (localSide ? 'is-removed' : 'is-added') : '', selected ? 'is-selected-hunk' : ''].filter(Boolean).join(' ')
-        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${codicon('arrow-left')}</button>` : ''}</div>`
+        if (number == null) return `<div class="diff-row diff-empty ${classes}" data-row="${index}"><span class="diff-line-number">·</span><span class="diff-code" aria-hidden="true">&nbsp;</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${tablerIcon('arrow-left')}</button>` : ''}</div>`
         const editable = localSide ? ' contenteditable="true" role="textbox" aria-label="Local line ' + (number + 1) + '" spellcheck="false"' : ''
         const hunk = hunkIndex >= 0 ? hunks[hunkIndex] : null
-        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${codicon('arrow-left')}</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">${codicon('arrow-left')}</button>` : ''}` : ''}</div>`
+        return `<div class="diff-row ${classes}" data-row="${index}" data-line="${number}"><span class="diff-line-number">${number + 1}</span><span class="diff-code"${editable}>${content || '&nbsp;'}</span>${fileViewMode === 'comparison' && row.changed && localSide ? `<button type="button" class="apply-remote-line" data-apply-row="${index}" aria-label="Apply remote line to local">${tablerIcon('arrow-left')}</button>${hunk?.start === index ? `<button type="button" class="apply-remote-line" data-apply-hunk="${hunkIndex}" aria-label="Apply remote hunk to local">${tablerIcon('arrow-left')}</button>` : ''}` : ''}</div>`
     }
 
     const render = () => {
@@ -143,8 +145,11 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         paint(localPane, 'local')
         paint(remotePane, 'remote')
         toolbar.querySelector('[data-diff-count]').textContent = `${hunks.length ? activeHunk + 1 : 0} / ${hunks.length} changes`
-        host.querySelector('[data-local-count]').textContent = `(${local.split('\n').length} lines)`
-        host.querySelector('[data-remote-count]').textContent = `(${remote.split('\n').length} lines)`
+        const localCount = local.split('\n').length
+        const remoteCount = remote.split('\n').length
+        host.querySelector('[data-local-count]').textContent = `(${localCount} lines)`
+        host.querySelector('[data-remote-count]').textContent = `(${remoteCount} lines)`
+        viewStatus.textContent = fileViewMode === 'local' ? `Local (${localCount} lines)` : fileViewMode === 'remote' ? `Remote (${remoteCount} lines)` : `Compare · ${hunks.length} changes`
         host.querySelector('[data-diff-minimap]').innerHTML = hunks.map((hunk, index) => `<button type="button" style="left:${rows.length ? (hunk.start / rows.length) * 100 : 0}%" data-minimap-hunk="${index}" aria-label="Go to difference ${index + 1}" title="Difference ${index + 1}"></button>`).join('') || '<span>No differences</span>'
         toolbar.querySelector('[data-diff-action="toggle-only"]').setAttribute('aria-pressed', String(differencesOnly))
         const whitespaceButton = toolbar.querySelector('[data-diff-action="toggle-whitespace"]')
@@ -161,6 +166,10 @@ export const createDiffViewer = ({ host, path, localText, remoteText, onSave, on
         columns.classList.toggle('is-unified', isUnifiedComparison)
         columns.classList.toggle('is-local', fileViewMode === 'local')
         columns.classList.toggle('is-remote', fileViewMode === 'remote')
+        viewer.classList.toggle('is-local', fileViewMode === 'local')
+        viewer.classList.toggle('is-remote', fileViewMode === 'remote')
+        viewer.classList.toggle('is-comparison', fileViewMode === 'comparison')
+        viewer.setAttribute('aria-label', fileViewMode === 'comparison' ? 'File comparison' : `${fileViewMode === 'local' ? 'Local' : 'Remote'} file`)
         viewModeControl?.querySelectorAll('[data-diff-mode]').forEach((button) => {
             button.setAttribute('aria-pressed', String(button.dataset.diffMode === fileViewMode))
         })

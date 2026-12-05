@@ -1,37 +1,12 @@
-<section class="content-description">
-    <h1>Workspace overview</h1>
-    <p class="summary">Browse workspace data and specs, review your current session, and run common OA commands.</p>
+<section class="home-welcome">
+    <div><p class="home-eyebrow">OA WORKSPACE</p><h1>Start with a task</h1><p class="summary">Browse your project, run a check, or ask Copilot to help with a file.</p></div>
+    <button type="button" class="btn-primary" data-home-nav="quick-open"><i class="ui-icon ui-icon-search" aria-hidden="true"></i> Quick Open <kbd>Ctrl P</kbd></button>
 </section>
-
 {{HOME_STATUS}}
-
-<section class="home-features" aria-label="CLI and web tool features">
-    <section class="home-feature-group">
-        <h2>CLI &amp; Terminal</h2>
-        <ul class="home-feature-list">
-            <li><strong>Workspace commands</strong><span>Pull and push remote data, validate schemas, run scripts, and
-                    manage configuration.</span></li>
-            <li><strong>Interactive command runner</strong><span>Run supported OA commands in the embedded terminal with
-                    Ctrl+Enter; clear output with Ctrl+L.</span></li>
-            <li><strong>Readable results</strong><span>Review colorized output, errors, and exit codes; reuse the
-                    current command and local paths.</span></li>
-            <li><strong>Local web server</strong><span>Serve the workspace explorer and documentation on a configurable
-                    port.</span></li>
-        </ul>
-    </section>
-    <section class="home-feature-group">
-        <h2>Web Tool</h2>
-        <ul class="home-feature-list">
-            <li><strong>Data and Specs explorers</strong><span>Browse nested folders and files, select a file, or pin
-                    JSON files for quick access.</span></li>
-            <li><strong>File editing</strong><span>Inspect and edit workspace files alongside their details.</span></li>
-            <li><strong>Remote and schema tools</strong><span>View or edit remote metadata, inspect endpoint schemas, and
-                    preview schemas.</span></li>
-            <li><strong>Source control</strong><span>Review file diffs and commit only the selected file, or use
-                    repository-wide Git controls.</span></li>
-            <li><strong>Preferences and session</strong><span>Inspect workspace context, manage appearance, and review
-                    account and session status.</span></li>
-        </ul>
-    </section>
+<section class="home-start-grid" aria-label="Get started">
+    <button type="button" class="home-start-action" data-home-nav="data"><span class="ui-icon ui-icon-database" aria-hidden="true"></span><strong>Browse data</strong><span>Explore workspace records and edit files.</span></button>
+    <button type="button" class="home-start-action" data-home-nav="specs"><span class="ui-icon ui-icon-beaker" aria-hidden="true"></span><strong>Run a spec</strong><span>Find API or page tests and review results.</span></button>
+    <button type="button" class="home-start-action" data-home-nav="assets"><span class="ui-icon ui-icon-layers" aria-hidden="true"></span><strong>Open assets</strong><span>Find templates, images, and project assets.</span></button>
+    <button type="button" class="home-start-action" data-home-nav="copilot"><span class="ui-icon ui-icon-robot" aria-hidden="true"></span><strong>Ask Copilot</strong><span>Get help with workspace files and changes.</span></button>
 </section>
-<div class="command-grid two-by-two">{{COMMAND_CARDS}}</div>
+<section class="home-terminal-start"><div><h2>Run a command</h2><p class="summary">Use the embedded terminal for workspace commands.</p></div><div class="home-command-list"><button type="button" data-use-example="oa validate">Validate JSON</button><button type="button" data-use-example="oa test">Run tests</button><button type="button" data-use-example="oa pull">Pull remote data</button><button type="button" data-use-example="oa config">View configuration</button></div></section>

@@ -1,7 +1,7 @@
 import { escapeHtml } from './utils.js'
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
-export const createGitUi = ({ statusBar }) => {
+export const createGitUi = ({ statusBar, sourceControlHost = statusBar }) => {
     let gitPopup = null
 
     const ensureGitPopup = () => {
@@ -80,14 +80,15 @@ export const createGitUi = ({ statusBar }) => {
     }
 
     const upsertGitStatus = (summary) => {
-        let gitItem = statusBar.querySelector('[data-status-item="git"]')
+        let gitItem = sourceControlHost.querySelector('[data-status-item="git"]')
         if (!gitItem) {
             gitItem = document.createElement('button')
             gitItem.type = 'button'
             gitItem.className = 'status-item status-item-button'
             gitItem.dataset.statusItem = 'git'
             gitItem.dataset.openGit = 'true'
-            statusBar.appendChild(gitItem)
+            gitItem.setAttribute('role', 'menuitem')
+            sourceControlHost.appendChild(gitItem)
         }
 
         const changed = summary.totalChanged ?? 0
@@ -98,7 +99,8 @@ export const createGitUi = ({ statusBar }) => {
         gitItem.title = `Source Control: ${branch}; ${changed} changed, ${staged} staged`
         gitItem.setAttribute('aria-label', gitItem.title)
         gitItem.innerHTML = `
-        ${codicon('source-control', 'source-control-icon')}
+        ${tablerIcon('source-control', 'source-control-icon')}
+        <span class="activity-more-source-control-label">Source Control</span>
         ${changed > 0 ? `<span class="source-control-count">${changed}</span>` : ''}
         `
 
@@ -147,7 +149,7 @@ export const createGitUi = ({ statusBar }) => {
     }
 
     const bindStatusBarToggle = () => {
-        statusBar.addEventListener('click', (event) => {
+        sourceControlHost.addEventListener('click', (event) => {
             const gitTrigger = event.target.closest('[data-open-git]')
             if (!gitTrigger) return
             ensureGitPopup().classList.toggle('hidden')

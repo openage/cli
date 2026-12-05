@@ -10,7 +10,32 @@ const parseConfigValue = (value) => {
     return trimmed
 }
 
-export const handleConfigApi = ({ req, res, configFolder, executeCliCommand, settings, logger }) => {
+const flattenConfig = (value, parentKey = '', result = {}) => {
+    for (const [key, item] of Object.entries(value || {})) {
+        const fullKey = parentKey ? `${parentKey}.${key}` : key
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+            flattenConfig(item, fullKey, result)
+        } else {
+            result[fullKey] = item
+        }
+    }
+    return result
+}
+
+const formatConfigValue = (value) => {
+    if (value === null || value === undefined) return '[NULL]'
+    if (value === '******') return '[REDACTED]'
+    if (Array.isArray(value)) return `[Array(${value.length})]`
+    if (typeof value === 'string') return `"${value}"`
+    if (typeof value === 'boolean' || typeof value === 'number') return String(value)
+    return '[Object]'
+}
+
+const formatConfigOutput = (config) => Object.entries(flattenConfig(config))
+    .map(([key, value]) => `${key}: ${formatConfigValue(value)}`)
+    .join('\n')
+
+export const handleConfigApi = ({ req, res, settings, logger }) => {
     if (req.url && req.url === '/api/config-metadata' && req.method === 'GET') {
         sendJson(res, 200, { ok: true, data: inputsMetadata })
         return true
@@ -28,21 +53,15 @@ export const handleConfigApi = ({ req, res, configFolder, executeCliCommand, set
     }
 
     if (req.method === 'GET') {
-        executeCliCommand('oa config', configFolder)
-            .then((commandResult) => {
-                sendJson(res, 200, {
-                    ok: true,
-                    command: 'oa config',
-                    output: commandResult.stdout || '',
-                    error: commandResult.stderr || '',
-                    code: commandResult.code,
-                    data: settings.get(null, { decrypt: false }) || {}
-                })
-            })
-            .catch((error) => {
-                logger('handlers.serve').error(error)
-                sendJson(res, 500, { ok: false, error: 'Unable to load config.' })
-            })
+        const data = settings.get(null, { decrypt: false }) || {}
+        sendJson(res, 200, {
+            ok: true,
+            command: 'oa config',
+            output: formatConfigOutput(data),
+            error: '',
+            code: 0,
+            data
+        })
         return true
     }
 
@@ -83,16 +102,15 @@ export const handleConfigApi = ({ req, res, configFolder, executeCliCommand, set
 
                 settings.set(key, parseConfigValue(payload.value), { encrypt: Boolean(payload.encrypt) })
                 const currentValue = settings.get(key, { decrypt: false })
-                const commandResult = await executeCliCommand(`oa config ${key}`, configFolder)
 
                 sendJson(res, 200, {
                     ok: true,
                     key,
                     value: currentValue,
                     command: `oa config ${key}`,
-                    output: commandResult.stdout || '',
-                    error: commandResult.stderr || '',
-                    code: commandResult.code,
+                    output: `${key}: ${formatConfigValue(currentValue)}`,
+                    error: '',
+                    code: 0,
                     data: settings.get(null, { decrypt: false }) || {}
                 })
             })

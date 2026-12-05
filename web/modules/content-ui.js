@@ -1,7 +1,7 @@
 import { renderExamples } from './templates.js'
 import { copyText, buildAbsoluteUrl, getFileIcon, escapeHtml } from './utils.js'
 import { createDiffViewer } from './diff-viewer.js'
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
 const renderGitDiff = (source) => String(source || '').split(/\r?\n/).map((line) => {
     let kind = 'context'
@@ -13,12 +13,12 @@ const renderGitDiff = (source) => String(source || '').split(/\r?\n/).map((line)
     return `<span class="git-diff-line git-diff-line--${kind}">${escapeHtml(line) || '&nbsp;'}</span>`
 }).join('')
 
-const testPlanIcon = codicon('beaker')
-const tabListIcon = codicon('list-selection')
+const testPlanIcon = tablerIcon('beaker')
+const tabListIcon = tablerIcon('list-selection')
 const imageExtensions = new Set(['.svg', '.png', '.jpg', '.jpeg', '.webp', '.ico'])
 const isImagePath = (value) => imageExtensions.has(`.${String(value || '').split('.').pop().toLowerCase()}`)
 
-export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUseCommand, onRunSpecCommand, onAddLocalPath, isPinned, onTogglePin }) => {
+export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUseCommand, onNavigate, onRunSpecCommand, onAddLocalPath, isPinned, onTogglePin }) => {
     const sectionTemplateCache = new Map()
     let directoryRenderVersion = 0
     let fileWatchTimer = null
@@ -28,6 +28,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
     let activeExplorerTab = ''
     let activeWorkspaceContext = null
     let unregisterCopilotChatView = null
+    const detachedFileContextsByChat = new Map()
+    const isFileContextDetached = (path, chatId) => detachedFileContextsByChat.get(chatId)?.has(path) || false
+    const setFileContextDetached = (path, chatId, detached) => {
+        if (!detachedFileContextsByChat.has(chatId)) detachedFileContextsByChat.set(chatId, new Set())
+        const paths = detachedFileContextsByChat.get(chatId)
+        if (detached) paths.add(path)
+        else paths.delete(path)
+    }
     try {
         const savedTabs = JSON.parse(localStorage.getItem('oa.explorer.tabs') || '{}')
         explorerTabs = Array.isArray(savedTabs.tabs) ? savedTabs.tabs : []
@@ -242,7 +250,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             untracked: 'new-file',
             'staged+modified': 'circle-filled'
         }[value] || 'info'
-        return codicon(icon, 'git-status-icon')
+        return tablerIcon(icon, 'git-status-icon')
     }
 
     const buildCommandCards = () => {
@@ -283,6 +291,11 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         })
 
         mainContent.onclick = async (event) => {
+            const homeNav = event.target.closest('[data-home-nav]')
+            if (homeNav) {
+                onNavigate?.(homeNav.dataset.homeNav)
+                return
+            }
             const useBtn = event.target.closest('[data-use-example]')
             if (useBtn) {
                 onUseCommand(useBtn.dataset.useExample)
@@ -433,13 +446,13 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const renderTab = (tab) => {
                 const label = getExplorerTabLabel(tab)
                 const { name, folder } = getExplorerTabParts(tab)
-                return `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? codicon('folder') : getFileIcon(tab.title)}</span><span class="explorer-tab-label"><span class="explorer-tab-title">${escapeHtml(name)}</span>${folder ? `<span class="explorer-tab-folder">${escapeHtml(folder)}</span>` : ''}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${codicon(tab.pinned ? 'pinned' : 'pin')}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(label)}">${codicon('close')}</button></div>`
+                return `<div class="explorer-tab${tab.id === activeExplorerTab ? ' is-active' : ''}${tab.pinned ? ' is-pinned' : ''}" role="presentation"><button type="button" role="tab" aria-selected="${tab.id === activeExplorerTab}" class="explorer-tab-select" data-tab-select="${escapeHtml(tab.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="explorer-tab-icon" aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? tablerIcon('folder') : getFileIcon(tab.title)}</span><span class="explorer-tab-label"><span class="explorer-tab-title">${escapeHtml(name)}</span>${folder ? `<span class="explorer-tab-folder">${escapeHtml(folder)}</span>` : ''}</span></button><button type="button" class="explorer-tab-pin" data-tab-pin="${escapeHtml(tab.id)}" aria-label="${tab.pinned ? 'Unpin' : 'Pin'}" title="${tab.pinned ? 'Unpin tab' : 'Keep tab open'}">${tablerIcon(tab.pinned ? 'pinned' : 'pin')}</button><button type="button" class="explorer-tab-close" data-tab-close="${escapeHtml(tab.id)}" aria-label="Close ${escapeHtml(label)}">${tablerIcon('close')}</button></div>`
             }
             const renderTabMenuItem = (tab) => {
                 const label = getExplorerTabLabel(tab)
-                return `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? codicon('folder') : getFileIcon(tab.title)}</span>${escapeHtml(label)}${tab.pinned ? codicon('pinned') : ''}</button>`
+                return `<button type="button" role="menuitem" data-tab-select="${escapeHtml(tab.id)}"><span aria-hidden="true">${tab.section === 'specs' ? testPlanIcon : tab.type === 'directory' ? tablerIcon('folder') : getFileIcon(tab.title)}</span>${escapeHtml(label)}${tab.pinned ? tablerIcon('pinned') : ''}</button>`
             }
-            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map(renderTab).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">${codicon('add')}</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map(renderTabMenuItem).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
+            strip.innerHTML = `<div class="explorer-tabs${explorerTabs.length > 4 ? ' is-crowded' : ''}" role="tablist" aria-label="Open files and folders">${explorerTabs.map(renderTab).join('')}</div><button type="button" class="explorer-tab-add" data-tab-add aria-label="New tab" title="New tab">${tablerIcon('add')}</button><details class="explorer-tab-list"><summary aria-label="List open files" title="List open files">${tabListIcon}</summary><div role="menu">${explorerTabs.map(renderTabMenuItem).join('') || '<span class="explorer-tab-list-empty">No open files</span>'}</div></details>`
             strip.querySelector('.explorer-tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
         const renderActionBar = () => {
@@ -467,7 +480,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     return `
                       <article class="dir-row card is-directory-card${getSelectedRowClass(selectedPath, nextPath)}" data-select-path="${escapeHtml(nextPath)}" data-entry-type="directory" data-web-path="${escapeHtml(entry.webPath || '')}" data-git-status="${escapeHtml(entry.gitStatus || 'clean')}" data-cwd-relative="${escapeHtml(entry.cwdRelativePath || '')}">
                         <div class="file-row-main">
-                          <span class="file-icon folder-icon" aria-hidden="true">${codicon('folder')}</span>
+                          <span class="file-icon folder-icon" aria-hidden="true">${tablerIcon('folder')}</span>
                           <button type="button" class="folder-open-link" data-open-path="${escapeHtml(nextPath)}">${escapeHtml(entry.name)}</button>
                         </div>
                         <div class="file-actions">
@@ -538,9 +551,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const hasChanges = isFile && (Boolean(diffText.trim()) || entry.gitStatus !== 'clean')
             const isDiffFile = isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json')
             const isSpecFile = rootKind === 'specs' && isFile
+            const isJsonEditor = isFile && entry.name.toLowerCase().endsWith('.json') && !isDiffFile
+            const codeLanguage = String(entry.name || '').split('.').at(-1)?.toLowerCase() || ''
+            const isHighlightedAsset = rootKind === 'assets' && ['html', 'htm', 'css'].includes(codeLanguage)
+            const isCodeEditor = isJsonEditor || isHighlightedAsset
             const isSpecFolder = rootKind === 'specs' && !isFile
             const hasFolderContextSidebar = !isFile && (rootKind === 'content' || Boolean(metaSupport.sendCopilotMessage))
             const isImageFile = isFile && (rootKind === 'content' || rootKind === 'assets') && isImagePath(entry.name)
+            const isEditableFile = isFile && !isImageFile && !isDiffFile && !isSpecFile
             const fileMeta = metaPayload?.meta || {}
             const localVersionText = metaPayload?.targetModifiedAt || (() => { try { const local = JSON.parse(fileContent || '{}'); return local.version || local.timeStamp || local.timestamp || local.updatedAt || local.modifiedAt || fileMeta.timestamp || '' } catch { return fileMeta.timestamp || '' } })()
             const remoteVersionText = (() => { try { const remote = JSON.parse(remoteContent || '{}'); return remote.version || remote.timeStamp || remote.timestamp || remote.updatedAt || remote.modifiedAt || '' } catch { return '' } })()
@@ -558,18 +576,19 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             const currentFileViewMode = metaSupport.getFileViewMode?.() || 'local'
             const actionBar = `
                             <div class="file-context-bar">
-                                ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFile || isSpecFolder ? testPlanIcon : isFile ? getFileIcon(entry.name) : codicon('folder')}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>`}
-                                ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor">${codicon('open-preview')}</button>` : ''}
-                                ${!isFile ? `<button type="button" class="copy-btn" data-add-file>${codicon('new-file')} Add File</button><button type="button" class="copy-btn" data-add-folder>${codicon('folder')} Add Folder</button>` : ''}
-                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">${codicon('play')} Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">${codicon('check')} Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button" data-keyboard-action="save" data-keyboard-shortcut="primary+s">${codicon('save')} Save</button>` : ''}
-                                ${isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-spec-folder-test aria-label="Test folder" title="Test folder" data-tooltip="Test folder" ${activeSpecFiles.length ? '' : 'disabled'}>${codicon('beaker')}</button>` : !isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.primary)}" aria-label="Pull folder" title="Pull folder" data-tooltip="Pull folder">${codicon('cloud-download')}</button><button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.secondary)}" aria-label="Push folder" title="Push folder" data-tooltip="Push folder">${codicon('cloud-upload')}</button>` : ''}
-                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && remoteExists === true ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="pull" aria-label="Pull full remote file" title="Pull full remote file" data-tooltip="Pull full remote file">${codicon('cloud-download')}</button>` : ''}
-                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="push" aria-label="Push full local file" title="Push full local file" data-tooltip="Push full local file">${codicon('cloud-upload')}</button>` : ''}
-                                ${hasFolderContextSidebar ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-folder-sidebar-toggle aria-label="Hide sidebar" title="Hide sidebar" data-tooltip="Hide sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
-                                ${!isSpecFile && !isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-copy-webpath="${escapeHtml(entry.webPath || '')}" aria-label="Copy Web URL" title="Copy Web URL" data-tooltip="Copy Web URL">${codicon('link')}</button>` : ''}
-                                ${!isSpecFile && pageUrl ? `<a href="${escapeHtml(pageUrl)}" target="_blank" class="copy-btn">${codicon('link-external')} View Page</a>` : ''}
-                                ${isDiffFile ? `<button type="button" class="copy-btn" data-viewer-action="save" data-keyboard-action="save" data-keyboard-shortcut="primary+s">${codicon('save')} Save</button>` : ''}
-                                ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true">${codicon('layout-sidebar-right')}</button>` : ''}
+                                ${isDiffFile ? `<div class="diff-view-mode file-view-mode" data-file-view-mode-control role="group" aria-label="File view mode"><button type="button" data-diff-mode="local" aria-pressed="${currentFileViewMode === 'local'}">Local</button><button type="button" data-diff-mode="remote" aria-pressed="${currentFileViewMode === 'remote'}">Remote</button><button type="button" data-diff-mode="comparison" aria-pressed="${currentFileViewMode === 'comparison'}">Compare</button></div>` : !isFile ? `<div class="diff-file-toolbar-heading"><span class="file-icon">${isSpecFolder ? testPlanIcon : tablerIcon('folder')}</span><div><strong>${escapeHtml(entry.name || '')}</strong><small>${escapeHtml(entry.path || '')}</small></div></div>` : ''}
+                                ${isFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-open-vscode="${escapeHtml(entry.path)}" aria-label="Open in editor" title="Open in editor" data-tooltip="Open in editor">${tablerIcon('open-preview')}</button>` : ''}
+                                ${!isFile ? `<button type="button" class="copy-btn" data-add-file>${tablerIcon('new-file')} Add File</button><button type="button" class="copy-btn" data-add-folder>${tablerIcon('folder')} Add Folder</button>` : ''}
+                                ${isEditableFile ? `<button type="submit" form="file-content-form" class="copy-btn file-save-button toolbar-tooltip-action" data-keyboard-action="save" data-keyboard-shortcut="primary+s" aria-label="Save file" title="Save file" data-tooltip="Save file">${tablerIcon('save')}</button>` : ''}
+                                ${isSpecFile ? `<button type="button" class="copy-btn" data-spec-test="${escapeHtml(commands.primary)}" data-spec-path="${escapeHtml(specPath)}">${tablerIcon('play')} Test</button><button type="button" class="copy-btn" data-run-command="${escapeHtml(commands.secondary)}">${tablerIcon('check')} Validate</button><button type="submit" form="spec-file-content-form" class="copy-btn spec-save-button" data-keyboard-action="save" data-keyboard-shortcut="primary+s">${tablerIcon('save')} Save</button>` : ''}
+                                ${isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-spec-folder-test aria-label="Test folder" title="Test folder" data-tooltip="Test folder" ${activeSpecFiles.length ? '' : 'disabled'}>${tablerIcon('beaker')}</button>` : !isFile && rootKind === 'content' ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.primary)}" aria-label="Pull folder" title="Pull folder" data-tooltip="Pull folder">${tablerIcon('cloud-download')}</button><button type="button" class="copy-btn toolbar-tooltip-action" data-run-command="${escapeHtml(commands.secondary)}" aria-label="Push folder" title="Push folder" data-tooltip="Push folder">${tablerIcon('cloud-upload')}</button>` : ''}
+                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') && remoteExists === true ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="pull" aria-label="Pull full remote file" title="Pull full remote file" data-tooltip="Pull full remote file">${tablerIcon('cloud-download')}</button>` : ''}
+                                ${isFile && rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-sync-action="push" aria-label="Push full local file" title="Push full local file" data-tooltip="Push full local file">${tablerIcon('cloud-upload')}</button>` : ''}
+                                ${hasFolderContextSidebar ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-folder-sidebar-toggle aria-label="Hide sidebar" title="Hide sidebar" data-tooltip="Hide sidebar" aria-pressed="true">${tablerIcon('layout-sidebar-right')}</button>` : ''}
+                                ${!isSpecFile && !isSpecFolder ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-copy-webpath="${escapeHtml(entry.webPath || '')}" aria-label="Copy Web URL" title="Copy Web URL" data-tooltip="Copy Web URL">${tablerIcon('link')}</button>` : ''}
+                                ${!isSpecFile && pageUrl ? `<a href="${escapeHtml(pageUrl)}" target="_blank" class="copy-btn">${tablerIcon('link-external')} View Page</a>` : ''}
+                                ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="save" data-keyboard-action="save" data-keyboard-shortcut="primary+s" aria-label="Save file" title="Save file" data-tooltip="Save file">${tablerIcon('save')}</button>` : ''}
+                                ${isDiffFile ? `<button type="button" class="copy-btn toolbar-tooltip-action" data-viewer-action="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" data-tooltip="Toggle sidebar" aria-pressed="true">${tablerIcon('layout-sidebar-right')}</button>` : ''}
                             </div>
                         `
             activeActionBarHtml = actionBar
@@ -619,14 +638,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                             : 'Unavailable'
                 const formatEntryTime = (value) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString() : '—'
                 const content = rootKind === 'specs' ? `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? tablerIcon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                 ` : rootKind === 'assets' ? `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? tablerIcon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                     <span class="folder-entry-asset-path" title="${escapeHtml(item.webPath || '')}">${escapeHtml(item.type === 'file' ? item.webPath || `/${item.path}` : '')}</span>
                 ` : `
-                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? codicon('folder') : getFileIcon(item.name)}</span>
+                    <span class="folder-entry-kind" aria-hidden="true">${item.type === 'directory' ? tablerIcon('folder') : getFileIcon(item.name)}</span>
                     <span class="folder-entry-name">${escapeHtml(item.name)}</span>
                     <span class="folder-entry-presence" aria-label="Local ${item.localExists ? 'exists' : 'missing'}">${item.localExists ? 'Yes' : 'No'}</span>
                     <span class="folder-entry-time" title="Local modified">${escapeHtml(formatEntryTime(item.localModifiedAt || item.modifiedAt))}</span>
@@ -639,9 +658,6 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const selectedClass = getSelectedRowClass(metaSupport.selectedPath || '', item.path)
                 return `<${canOpen ? 'button' : 'div'} class="folder-entry-row${rootKind === 'specs' ? ' specs-entry-row' : ''}${canOpen ? ' is-openable' : ' is-remote-only'}${selectedClass}" ${attrs}>${content}</${canOpen ? 'button' : 'div'}>`
             }).join('') : ''
-            const copilotContextPath = entry.path || entry.name
-            const copilotContextName = entry.name || copilotContextPath
-            const copilotContextIcon = isFile ? getFileIcon(entry.name) : codicon('folder')
             const skillRows = activeCopilotSkills.map((skill) => {
                 const inherited = skill.sourcePath !== entry.path
                 const action = inherited
@@ -654,14 +670,14 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 label: 'Skills',
                 content: `
                     <section class="detail-section folder-skills" data-folder-skills>
-                        <h3>Copilot skills</h3>
+                        <h3>Kito skills</h3>
                         <p class="summary">Skills are saved in this folder's <code>index.json</code>. Nested folders inherit these skills; a skill with the same name overrides its parent.</p>
                         ${activeCopilotSkillsError ? `<p class="folder-skill-error" role="alert">Unable to load skills: ${escapeHtml(activeCopilotSkillsError)}</p>` : ''}
                         <div class="folder-skill-list" data-folder-skill-list>${skillRows || '<p class="summary">No skills are defined in this folder or its parents.</p>'}</div>
                         <form class="folder-skill-form" data-folder-skill-form>
                             <label>Name <input name="name" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9\\-]*" placeholder="review-json" required></label>
                             <label>Description <input name="description" maxlength="160" placeholder="Review JSON metadata" required></label>
-                            <label>Instructions <textarea name="instructions" rows="5" placeholder="Describe the guidance Copilot should follow." required></textarea></label>
+                            <label>Instructions <textarea name="instructions" rows="5" placeholder="Describe the guidance Kito should follow." required></textarea></label>
                             <div class="folder-skill-form-actions"><button type="submit" class="terminal-run" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save skill</button><button type="button" class="copy-btn" data-folder-skill-cancel hidden>Cancel</button></div>
                         </form>
                         <p class="folder-skill-feedback" data-folder-skill-feedback role="status" aria-live="polite"></p>
@@ -672,56 +688,48 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 label: 'Chat',
                 content: `
                     <section class="copilot-sidebar" data-file-copilot>
-                        <div class="copilot-sidebar-attachment" role="group" aria-label="Attached workspace item">
-                            <span class="copilot-attachment-chip copilot-sidebar-context-chip" title="${escapeHtml(copilotContextPath)}">
-                                <span class="copilot-attachment-icon" aria-hidden="true">${copilotContextIcon}</span>
-                                <span>${escapeHtml(copilotContextName)}</span>
-                            </span>
-                            <code class="copilot-sidebar-attachment-path" title="${escapeHtml(copilotContextPath)}">${escapeHtml(copilotContextPath)}</code>
-                        </div>
                         <div class="copilot-sidebar-conversation">
-                            <p class="copilot-sidebar-empty" data-file-copilot-empty>Ask Copilot about this item.</p>
+                            <p class="copilot-sidebar-empty" data-file-copilot-empty>Ask Kito about this item.</p>
                             <div class="copilot-history-layout copilot-sidebar-history-layout" data-file-copilot-history hidden>
-                                <div class="copilot-messages copilot-sidebar-messages" data-file-copilot-messages role="log" aria-label="Copilot conversation" aria-live="polite"></div>
+                                <div class="copilot-messages copilot-sidebar-messages" data-file-copilot-messages role="log" aria-label="Kito conversation" aria-live="polite"></div>
                                 <nav class="copilot-prompt-rail copilot-sidebar-prompt-rail" data-file-copilot-prompt-rail aria-label="Your prompts"></nav>
                             </div>
                         </div>
                         <form class="copilot-sidebar-form" data-file-copilot-form>
-                            <div class="copilot-pending-changes" data-copilot-pending-changes aria-label="Changes made by Copilot" hidden></div>
+                            <div class="copilot-pending-changes" data-copilot-pending-changes aria-label="Changes made by Kito" hidden></div>
                             <div class="copilot-attachment-list" data-copilot-attachment-list aria-label="Attachments" hidden></div>
                             <input type="file" data-copilot-local-input multiple accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
                             <div class="copilot-composer copilot-sidebar-composer">
-                                <textarea name="message" rows="4" aria-label="Message Copilot" placeholder="Ask about this item…" required></textarea>
+                                <textarea name="message" rows="4" aria-label="Message Kito" placeholder="Ask about this item…" required></textarea>
                                 <div class="copilot-composer-actions">
                                     <div class="copilot-composer-tools">
                                         <div class="copilot-attachment-menu" data-copilot-attachment-menu>
-                                            <button type="button" class="copilot-attachment-menu-toggle" data-copilot-attachment-menu-toggle aria-expanded="false" aria-controls="file-copilot-attachment-options" aria-label="Add attachments" title="Add attachments">${codicon('add')}</button>
+                                            <button type="button" class="copilot-attachment-menu-toggle" data-copilot-attachment-menu-toggle aria-expanded="false" aria-controls="file-copilot-attachment-options" aria-label="Add attachments" title="Add attachments">${tablerIcon('add')}</button>
                                             <div id="file-copilot-attachment-options" class="copilot-attachment-menu-panel" data-copilot-attachment-menu-panel role="group" aria-label="Attachment options" hidden>
                                                 <div class="copilot-dropzone" data-copilot-dropzone tabindex="0" aria-label="Paste screenshots or files, or drop files here">
-                                                    ${codicon('attach')}<strong>Paste screenshots or files</strong><span>Drop files here, or focus this area and paste.</span>
+                                                    ${tablerIcon('attach')}<strong>Paste screenshots or files</strong><span>Drop files here, or focus this area and paste.</span>
                                                 </div>
-                                                <button type="button" class="copilot-attachment-option" data-copilot-local-button>${codicon('file')} Upload file from local machine</button>
-                                                <button type="button" class="copilot-attachment-option" data-copilot-workspace-button>${codicon('folder')} Select a workspace file</button>
-                                                <button type="button" class="copilot-attachment-option" data-copilot-link-button>${codicon('link')} Add link from the web</button>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-local-button>${tablerIcon('file')} Upload file from local machine</button>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-workspace-button>${tablerIcon('folder')} Select a workspace file</button>
+                                                <button type="button" class="copilot-attachment-option" data-copilot-link-button>${tablerIcon('link')} Add link from the web</button>
                                                 <p>Web links are sent as references; page contents are not downloaded.</p>
                                             </div>
                                         </div>
                                         <div class="copilot-skill-picker" data-copilot-skill-picker>
-                                            <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="file-copilot-skill-options"><span>${codicon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
+                                            <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="file-copilot-skill-options"><span>${tablerIcon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
                                             <div class="copilot-skill-menu" data-copilot-skill-menu hidden>
                                                 <p class="copilot-skill-menu-title">Folder skills <span>Type / to search</span></p>
                                                 <div id="file-copilot-skill-options" data-copilot-skill-options role="listbox" aria-label="Available folder skills"></div>
                                             </div>
                                         </div>
                                         <label class="copilot-mode-select-label">
-                                            <span class="sr-only">Copilot mode</span>
-                                            <select data-copilot-mode-select aria-label="Copilot mode">
+                                            <select data-copilot-mode-select aria-label="Kito mode">
                                                 <option value="plan" ${(metaSupport.getCopilotMode?.() || 'plan') === 'plan' ? 'selected' : ''}>Plan</option>
                                                 <option value="execute" ${metaSupport.getCopilotMode?.() === 'execute' ? 'selected' : ''}>Execute</option>
                                             </select>
                                         </label>
                                     </div>
-                                    <button class="copilot-sidebar-send" type="submit" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${codicon('arrow-up')}</button>
+                                    <button class="copilot-sidebar-send" type="submit" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${tablerIcon('arrow-up')}</button>
                                 </div>
                             </div>
                             <p class="copilot-skill-feedback" data-copilot-skill-feedback role="status" aria-live="polite"></p>
@@ -767,7 +775,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 <aside class="file-detail-sidebar">
                     <div class="file-context-tabs" data-context-tabs>
                         <div class="file-context-tablist" role="tablist" aria-label="${isFile ? 'File context' : 'Folder context'}" data-context-tablist>
-                            ${contextPanels.map((tab, index) => `<button type="button" class="file-context-tab${index === 0 ? ' is-active' : ''}" role="tab" id="file-context-tab-${tab.key}" aria-controls="file-context-panel-${tab.key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}" data-context-tab="${tab.key}" title="${escapeHtml(tab.label)}"><span class="file-context-tab-icon" aria-hidden="true">${codicon(contextTabIcons[tab.key])}</span><span>${escapeHtml(tab.label)}</span></button>`).join('')}
+                            ${contextPanels.map((tab, index) => `<button type="button" class="file-context-tab${index === 0 ? ' is-active' : ''}" role="tab" id="file-context-tab-${tab.key}" aria-controls="file-context-panel-${tab.key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}" data-context-tab="${tab.key}" title="${escapeHtml(tab.label)}"><span class="file-context-tab-icon" aria-hidden="true">${tablerIcon(contextTabIcons[tab.key])}</span><span>${escapeHtml(tab.label)}</span></button>`).join('')}
                         </div>
                         ${contextPanels.map((tab, index) => `<div class="file-context-tabpanel" role="tabpanel" id="file-context-panel-${tab.key}" aria-labelledby="file-context-tab-${tab.key}" data-context-panel="${tab.key}"${index === 0 ? '' : ' hidden'}>${tab.content}</div>`).join('')}
                     </div>
@@ -780,7 +788,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                                     <div class="file-detail-columns">
                                         <main class="file-detail-main">
                                             <p class="detail-feedback" data-meta-feedback aria-live="polite"></p>
-                                            ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : ''}>${isSpecFile ? `<div class="spec-code-editor" data-spec-code-editor><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable JSON specification">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea><button class="terminal-run" type="submit" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save File</button>`}</form>`}
+                                            ${isImageFile ? `<div class="image-file-preview"><img src="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" alt="Preview of ${escapeHtml(entry.name)}" decoding="async"/><a href="/${String(entry.path || '').split('/').map(encodeURIComponent).join('/')}" target="_blank" rel="noopener">Open image in new tab</a></div>` : rootKind === 'content' && entry.name.toLowerCase().endsWith('.json') ? `<div class="diff-viewer-host" data-diff-host></div>${remoteError ? `<p class="diff-error" role="status">${escapeHtml(remoteError)}</p>` : remoteExists === false ? '<p class="diff-status" role="status">No remote resource exists for this mapping. Push the full local file to create it.</p>' : ''}` : `<form class="file-content-editor${isSpecFile ? ' spec-file-content-editor' : ''}${isCodeEditor && !isSpecFile ? ' code-file-content-editor' : ''}" data-file-content-form${isSpecFile ? ' id="spec-file-content-form"' : isEditableFile ? ' id="file-content-form"' : ''}>${isCodeEditor ? `<div class="spec-code-editor" data-spec-code-editor data-code-language="${escapeHtml(isHighlightedAsset ? codeLanguage : 'json')}"><div class="spec-code-gutter" data-code-gutter aria-hidden="true"></div><div class="spec-code-surface"><pre class="spec-code-highlight" data-code-highlight aria-hidden="true"></pre><textarea class="spec-code-input" name="fileContent" spellcheck="false" wrap="off" aria-label="Editable ${escapeHtml(isHighlightedAsset ? codeLanguage.toUpperCase() : 'JSON')} file">${escapeHtml(fileContent || '')}</textarea></div></div>` : `<textarea class="meta-json" name="fileContent" spellcheck="false" aria-label="File contents">${escapeHtml(fileContent || '')}</textarea>`}</form>`}
                                         </main>
                                         ${contextSidebar}
                                     </div>
@@ -922,6 +930,12 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const form = copilotPanel.querySelector('[data-file-copilot-form]')
                 const feedback = copilotPanel.querySelector('[data-file-copilot-feedback]')
                 const attachmentList = copilotPanel.querySelector('[data-copilot-attachment-list]')
+                const currentFileContext = { path: entry.path, name: entry.name, section: rootKind, type: entry.type }
+                const copilotChatId = metaSupport.getCopilotChatId?.() || 'default'
+                const fileContextDetached = isFileContextDetached(entry.path, copilotChatId)
+                let currentFileAttached = fileContextDetached
+                    ? false
+                    : metaSupport.setCopilotFileContext?.(currentFileContext) ?? true
                 const renderMessages = () => {
                     const messages = metaSupport.getCopilotMessages?.() || []
                     emptyState.hidden = messages.length > 0
@@ -931,6 +945,13 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 }
                 unregisterCopilotChatView = metaSupport.registerCopilotChatView?.(messageHost, renderMessages) || null
                 metaSupport.bindCopilotAttachmentControls?.(form)
+                attachmentList?.addEventListener('click', (event) => {
+                    if (!event.target.closest('[data-remove-current-file-context]')) return
+                    currentFileAttached = false
+                    setFileContextDetached(entry.path, copilotChatId, true)
+                    metaSupport.removeCopilotFileContext?.(entry.path)
+                    metaSupport.renderCopilotPendingAttachments?.(attachmentList)
+                })
                 metaSupport.bindCopilotSkillControls?.(form, activeCopilotSkills, activeCopilotSkillsError)
                 textarea?.addEventListener('keydown', (event) => {
                     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'enter') return
@@ -954,16 +975,17 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                     try {
                         const mode = metaSupport.getCopilotMode?.() || 'plan'
                         const approved = metaSupport.confirmCopilotWrites?.(mode, message) || mode !== 'execute'
-                        const result = await metaSupport.sendCopilotMessage(message, { path: entry.path, name: entry.name, section: rootKind, type: entry.type }, mode, approved, skillCommand)
+                        if (!currentFileAttached) setFileContextDetached(entry.path, copilotChatId, true)
+                        const result = await metaSupport.sendCopilotMessage(message, currentFileAttached ? currentFileContext : null, mode, approved, skillCommand)
                         if (!result?.ok) {
-                            feedback.textContent = result?.setupError ? 'Authentication failed. Open Copilot to update AI settings.' : 'Request failed. See the response above for details.'
+                            feedback.textContent = result?.setupError ? 'Authentication failed. Open Kito to update AI settings.' : 'Request failed. See the response above for details.'
                         } else if (result.writeActionsBlocked) {
                             feedback.textContent = `Completed with ${result.model}; unapproved write, remote, test, or script actions were blocked.`
                         } else {
                             feedback.textContent = `Completed with ${result.model}.`
                         }
                     } catch (error) {
-                        feedback.textContent = `Request failed: ${error?.message || 'Unable to contact Copilot.'}`
+                        feedback.textContent = `Request failed: ${error?.message || 'Unable to contact Kito.'}`
                     } finally {
                         send.disabled = false
                         textarea.focus()
@@ -1047,18 +1069,51 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const input = specCodeEditor.querySelector('.spec-code-input')
                 const highlight = specCodeEditor.querySelector('[data-code-highlight]')
                 const gutter = specCodeEditor.querySelector('[data-code-gutter]')
+                const language = specCodeEditor.dataset.codeLanguage || 'json'
                 const paint = () => {
                     const source = input.value
-                    const tokens = /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b|[{}\[\],:]/g
+                    const tokens = language === 'html' || language === 'htm'
+                        ? /<!--[\s\S]*?-->|\{\{[\s\S]*?\}\}|<\/?[A-Za-z][\w:-]*|\/?>|[A-Za-z_:][\w:.-]*(?=\s*=)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|=/g
+                        : language === 'css'
+                            ? /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[\w-]+|#[\da-fA-F]{3,8}\b|[.#][A-Za-z_-][\w-]*|--?[\w-]+|(?:\d*\.)?\d+(?:px|rem|em|vh|vw|%|s|ms|deg)?\b|[{}:;,>+~()]|[A-Za-z_-][\w-]*/g
+                            : /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b|[{}\[\],:]/g
                     let cursor = 0
                     let markup = ''
+                    let cssBlockDepth = 0
+                    let cssAfterColon = false
                     for (const match of source.matchAll(tokens)) {
                         const token = match[0]
                         const start = match.index
                         markup += escapeHtml(source.slice(cursor, start))
-                        const type = token.startsWith('"') ? (/^\s*:/.test(source.slice(start + token.length)) ? 'property' : 'string')
-                            : /^(true|false|null)$/.test(token) ? 'literal'
-                                : /^[{}\[\],:]$/.test(token) ? 'punctuation' : 'number'
+                        const following = source.slice(start + token.length)
+                        let type
+                        if (language === 'html' || language === 'htm') {
+                            const objectVariable = /^\{\{\s*[A-Za-z_$][\w$]*(?:\.(?:[A-Za-z_$][\w$]*|\[\d+\]|\[['"][^'"\]]+['"]\]))+\s*\}\}$/.test(token)
+                            type = token.startsWith('<!--') ? 'comment'
+                                : token.startsWith('{{') ? (objectVariable ? 'variable' : 'template')
+                                    : token.startsWith('<') ? 'tag'
+                                        : token === '>' || token === '/>' || token === '=' ? 'punctuation'
+                                            : /^[A-Za-z_:]/.test(token) && /^\s*=/.test(following) ? 'attribute'
+                                                : 'string'
+                        } else if (language === 'css') {
+                            type = token.startsWith('/*') ? 'comment'
+                                : token.startsWith('"') || token.startsWith("'") ? 'string'
+                                    : token.startsWith('@') ? 'at-rule'
+                                        : /^#[\da-fA-F]{3,8}$/.test(token) ? 'color'
+                                            : /^[.#]/.test(token) ? 'selector'
+                                                : /^--?[\w-]+$/.test(token) && cssBlockDepth > 0 && /^\s*:/.test(following) ? 'property'
+                                                    : /^(?:\d|\.\d)/.test(token) ? 'number'
+                                                        : /^[{}:;,>+~()]$/.test(token) ? 'punctuation'
+                                                            : cssBlockDepth === 0 ? 'selector' : cssAfterColon ? 'value' : 'selector'
+                            if (token === '{') cssBlockDepth += 1
+                            else if (token === '}') cssBlockDepth = Math.max(0, cssBlockDepth - 1)
+                            if (token === ':') cssAfterColon = cssBlockDepth > 0
+                            else if (token === ';' || token === '{' || token === '}') cssAfterColon = false
+                        } else {
+                            type = token.startsWith('"') ? (/^\s*:/.test(following) ? 'property' : 'string')
+                                : /^(true|false|null)$/.test(token) ? 'literal'
+                                    : /^[{}\[\],:]$/.test(token) ? 'punctuation' : 'number'
+                        }
                         markup += `<span class="spec-token-${type}">${escapeHtml(token)}</span>`
                         cursor = start + token.length
                     }
@@ -1679,6 +1734,44 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
         }, {})
 
         const metaMap = await loadSettingsMeta()
+        const settingTitles = {
+            'ai.endpoint': 'AI endpoint',
+            'ai.mode': 'AI mode',
+            'ai.model': 'AI model',
+            'ai.token': 'AI access token',
+            'ai.type': 'AI provider type',
+            'application.code': 'Application code',
+            'application.host': 'Application host',
+            'application.local': 'Local application settings file',
+            'application.name': 'Application name',
+            'application.title': 'Application title',
+            'application.layout': 'Application layout',
+            'logger.level': 'Logging level',
+            'ux.copilot.position': 'Kito panel position',
+            'ux.interactive': 'Interactive mode',
+            'ux.layout.rightPaneWidth': 'Right pane width',
+            'ux.mode': 'Workspace interface mode',
+            'ux.progress.details': 'Progress details',
+            'ux.progress.duration': 'Progress display duration',
+            'ux.progress.position': 'Progress indicator position',
+            'ux.progress.view': 'Progress indicator style',
+            'ux.terminal.mode': 'Terminal display mode',
+            'ux.terminal.position': 'Terminal panel position',
+            'ux.theme.code': 'Theme',
+            'ux.theme.mode': 'Theme appearance',
+            'ux.theme.name': 'Theme name',
+            'serve.folder': 'Web server folder',
+            'serve.port': 'Web server port'
+        }
+        const humanizeSettingKey = (key) => key
+            .split('.')
+            .map((part) => part.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' '))
+            .join(' · ')
+            .replace(/\bai\b/gi, 'AI')
+            .replace(/\bux\b/gi, 'UX')
+            .replace(/\bapi\b/gi, 'API')
+            .replace(/\bid\b/gi, 'ID')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase())
 
         const groupCards = Object.entries(groups).map(([root, items]) => {
             const description = configDescriptions[root.toLowerCase()] || ''
@@ -1686,7 +1779,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 const valueString = toConfigValueString(item.value)
                 const meta = metaMap[item.key] || {}
                 const type = meta.type || 'string'
-                const displayName = meta.label || item.key
+                const displayName = settingTitles[item.key] || meta.label || humanizeSettingKey(item.key)
 
                 let displayValue = valueString
                 if (type === 'options' && meta.options) {
@@ -1704,23 +1797,18 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
                 }
 
                 return `
-                  <div class="config-pair">
-                    <div class="config-key" title="${escapeHtml(item.key)}">${escapeHtml(displayName)}:</div>
-                    <div class="config-value" data-config-fill-key="${escapeHtml(item.key)}" data-config-fill-value="${escapeHtml(valueString)}">
-                       ${valDisplayHtml}
-                    </div>
-                    <button type="button" class="copy-btn config-remove-btn" data-config-remove-key="${escapeHtml(item.key)}" aria-label="Remove ${escapeHtml(item.key)}" title="Remove ${escapeHtml(item.key)}">Remove</button>
-                  </div>
+                  <tr class="config-pair">
+                    <td><div class="config-key config-setting-title" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</div><code class="config-setting-key">${escapeHtml(item.key)}</code></td>
+                    <td><div class="config-value" data-config-fill-key="${escapeHtml(item.key)}" data-config-fill-value="${escapeHtml(valueString)}">${valDisplayHtml}</div></td>
+                    <td><button type="button" class="copy-btn config-remove-btn" data-config-remove-key="${escapeHtml(item.key)}" aria-label="Remove ${escapeHtml(item.key)}" title="Remove ${escapeHtml(item.key)}">Remove</button></td>
+                  </tr>
                 `
             }).join('')
 
             return `
-              <section class="card config-group-card" id="config-section-${escapeHtml(root)}">
-                <h3>${escapeHtml(root.toUpperCase())}</h3>
-                ${description ? `<p class="summary">${escapeHtml(description)}</p>` : ''}
-                <div class="config-list">
-                  ${rows}
-                </div>
+              <section class="config-group-card" id="config-section-${escapeHtml(root)}">
+                <header class="config-group-heading"><h3>${escapeHtml(root.toUpperCase())}</h3>${description ? `<p class="summary">${escapeHtml(description)}</p>` : ''}</header>
+                <div class="config-table-wrap"><table class="config-settings-table"><thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>
               </section>
             `
         }).join('')
@@ -1942,6 +2030,20 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
     const renderHelp = async () => {
         mainContent.innerHTML = await renderSectionTemplate('help')
+        const docsSection = document.createElement('section')
+        docsSection.className = 'docs-index'
+        docsSection.innerHTML = '<header><h2>Workspace documentation</h2><p class="summary">Guides and feature references from this project’s <code>docs/</code> folder.</p></header><div class="docs-index-grid" aria-live="polite"><p class="summary">Loading workspace docs…</p></div>'
+        mainContent.querySelector('.help-grid')?.append(docsSection)
+        const docsGrid = docsSection.querySelector('.docs-index-grid')
+        try {
+            const response = await fetch('/api/docs')
+            const result = await response.json()
+            if (!response.ok || !Array.isArray(result.documents)) throw new Error('Documentation folder is unavailable.')
+            const documents = result.documents
+            docsGrid.innerHTML = documents.length ? documents.map((doc) => `<article class="docs-index-item"><h3>${escapeHtml(doc.title)}</h3><p>${escapeHtml(doc.excerpt || 'Open this guide for details.')}</p><a href="/api/docs?${new URLSearchParams({ path: doc.path })}" target="_blank" rel="noopener noreferrer">${escapeHtml(doc.path)}</a></article>`).join('') : '<p class="summary">No Markdown guides were found in docs/.</p>'
+        } catch (error) {
+            docsGrid.innerHTML = '<p class="summary">Workspace documentation is temporarily unavailable.</p>'
+        }
         mainContent.onclick = null
     }
 
@@ -1969,7 +2071,7 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             if (heading) {
                 flushParagraph()
                 flushList()
-                const level = Math.min(4, heading[1].length + 1)
+                const level = Math.min(4, heading[1].length)
                 blocks.push(`<h${level}>${inline(heading[2])}</h${level}>`)
                 return
             }
@@ -1988,7 +2090,51 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
 
         flushParagraph()
         flushList()
-        mainContent.innerHTML = `<article class="changelog-view">${blocks.join('')}</article>`
+        const releases = []
+        const introduction = []
+        let release = null
+        blocks.forEach((block) => {
+            const versionHeading = block.match(/^<h2>\[([^<]+)\](?:\s+-\s+([^<]+))?<\/h2>$/)
+            if (versionHeading) {
+                const version = versionHeading[1].trim()
+                const dateAndDescription = (versionHeading[2] || '').trim()
+                const dateMatch = dateAndDescription.match(/^(\d{4}-\d{2}-\d{2})(?:\s+[—–-]\s+(.+))?$/)
+                release = {
+                    version,
+                    date: dateMatch?.[1] || dateAndDescription,
+                    description: dateMatch?.[2] || '',
+                    content: []
+                }
+                releases.push(release)
+            } else if (release) release.content.push(block)
+            else introduction.push(block)
+        })
+        const titleBlock = introduction.find((block) => /^<h1>/.test(block))
+        const introContent = introduction.filter((block) => block !== titleBlock)
+        const title = titleBlock?.replace(/^<h1>/, '').replace(/<\/h1>$/, '') || 'OA CLI Changelog'
+        releases.forEach((item, index) => {
+            const currentVersion = item.version.match(/^(\d+)\.(\d+)\.(\d+)/)
+            const previousVersion = releases[index + 1]?.version.match(/^(\d+)\.(\d+)\.(\d+)/)
+            if (currentVersion && previousVersion) {
+                const [, major, minor, patch] = currentVersion.map(Number)
+                const [, previousMajor, previousMinor, previousPatch] = previousVersion.map(Number)
+                item.type = major !== previousMajor ? 'Major' : minor !== previousMinor ? 'Minor' : patch !== previousPatch ? 'Patch' : ''
+            }
+            const summaryIndex = item.content.findIndex((block) => /^<p>/.test(block))
+            const firstCategoryIndex = item.content.findIndex((block) => /^<h[34]>/.test(block))
+            if (!item.description && summaryIndex >= 0 && summaryIndex < (firstCategoryIndex < 0 ? item.content.length : firstCategoryIndex)) {
+                item.description = item.content[summaryIndex].replace(/^<p>/, '').replace(/<\/p>$/, '')
+                item.content.splice(summaryIndex, 1)
+            }
+        })
+        mainContent.innerHTML = `<article class="changelog-view"><header class="changelog-intro"><h1>${title}</h1>${introContent.join('')}</header><ol class="changelog-timeline">${releases.map((item) => {
+            const date = item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+                ? `<time class="changelog-release-date" datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time>`
+                : item.date ? `<span class="changelog-release-date">${escapeHtml(item.date)}</span>` : ''
+            const type = item.type ? `<p class="changelog-release-type">${escapeHtml(item.type)} release</p>` : ''
+            const description = item.description ? `<p class="changelog-release-description">${item.description}</p>` : ''
+            return `<li class="changelog-release"><div class="changelog-release-meta">${date}</div><div class="changelog-release-content"><h2 class="changelog-release-version">${escapeHtml(item.version)}</h2>${type}${description}${item.content.join('')}</div></li>`
+        }).join('')}</ol></article>`
         mainContent.onclick = null
     }
 

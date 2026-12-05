@@ -1,5 +1,5 @@
 import { themes, themeColors } from './theme-data.js'
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
 export const createThemeUi = () => {
     let currentCode = 'ms-fabric'
@@ -30,14 +30,14 @@ export const createThemeUi = () => {
 
         if (actualMode === 'light') {
             modeBtn.innerHTML = `
-                ${codicon('color-mode', 'nav-icon')}
+                ${tablerIcon('color-mode', 'nav-icon')}
                 <span id="theme-mode-label">Switch to Dark Mode</span>
             `
             modeBtn.title = 'Switch to Dark Mode'
             modeBtn.setAttribute('aria-label', 'Switch to Dark Mode')
         } else {
             modeBtn.innerHTML = `
-                ${codicon('color-mode', 'nav-icon')}
+                ${tablerIcon('color-mode', 'nav-icon')}
                 <span id="theme-mode-label">Switch to Light Mode</span>
             `
             modeBtn.title = 'Switch to Light Mode'

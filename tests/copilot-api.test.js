@@ -293,7 +293,7 @@ test('Web UX mode writes through config and is restored by the next config read'
             req: request(method, payload),
             res,
             configFolder: process.cwd(),
-            executeCliCommand: async () => ({ stdout: '', stderr: '', code: 0 }),
+            executeCliCommand: async () => { throw new Error('config API must not spawn the CLI') },
             settings,
             logger: () => ({ error() {} })
         })
@@ -301,10 +301,12 @@ test('Web UX mode writes through config and is restored by the next config read'
         return JSON.parse(res.body)
     }
 
-    await invoke('POST', { key: 'ai.mode', value: 'execute' })
+    const saved = await invoke('POST', { key: 'ai.mode', value: 'execute' })
     const reloaded = await invoke('GET')
     assert.equal(settings.get('ai.mode'), 'execute')
+    assert.match(saved.output, /ai\.mode: "execute"/)
     assert.equal(reloaded.data.ai.mode, 'execute')
+    assert.match(reloaded.output, /ai\.mode: "execute"/)
     assert.equal(reloads, 2)
 })
 

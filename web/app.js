@@ -1,6 +1,6 @@
 import { commands } from './command-data.js'
 import { formatRemaining, getFileIcon } from './modules/utils.js'
-import { codicon } from './modules/codicons.js'
+import { tablerIcon } from './modules/tabler-icons.js'
 import { createGitUi } from './modules/git-ui.js'
 import { createTerminalUi } from './modules/terminal-ui.js'
 import { createContentUi } from './modules/content-ui.js'
@@ -61,6 +61,8 @@ const headerBreadcrumb = document.querySelector('#header-breadcrumb')
 const explorerPane = document.querySelector('#explorer-pane')
 const explorerTitle = document.querySelector('#explorer-title')
 const activityRail = document.querySelector('.activity-rail')
+const activityMoreToggle = document.querySelector('#activity-more-toggle')
+const activityMoreMenu = document.querySelector('#activity-more-menu')
 
 let sessionCountdownTimer = null
 let sessionExpiryMs = null
@@ -95,6 +97,9 @@ let currentConfigPayload = { data: {} }
 let configLoadSequence = 0
 let copilotMessages = []
 let copilotFileContext = null
+let copilotFileContextDismissedPath = (() => {
+    try { return localStorage.getItem('oa.copilot.dismissedFileContext') || '' } catch { return '' }
+})()
 let copilotPendingAttachments = []
 let copilotWorkspacePicker = null
 let copilotChats = []
@@ -134,7 +139,7 @@ const syncActivityBar = () => {
         ['data', 'Data Explorer'],
         ['specs', 'Specs Explorer'],
         ['assets', 'Assets Explorer'],
-        ['copilot', 'Copilot'],
+        ['copilot', 'Kito'],
         ['preferences', 'Preferences']
     ])
     const leftToolActive = (currentSection === 'copilot' && !copilotSetupActive && copilotPosition === 'left')
@@ -147,6 +152,14 @@ const syncActivityBar = () => {
         const active = button.getAttribute('data-root') === currentRoot
         button.classList.toggle('is-active', active)
         button.setAttribute('aria-pressed', String(active))
+    })
+    const moreActive = currentRoot === 'monitor' || currentRoot === 'logs'
+    activityMoreToggle?.classList.toggle('is-active', moreActive)
+    activityMoreToggle?.setAttribute('aria-expanded', String(activityMoreMenu?.hidden === false))
+    activityMoreMenu?.querySelectorAll('[data-root]').forEach((button) => {
+        const active = button.dataset.root === currentRoot
+        button.classList.toggle('is-active', active)
+        button.setAttribute('aria-current', active ? 'page' : 'false')
     })
 }
 
@@ -222,6 +235,12 @@ const bindWorkspaceKeyboardShortcuts = () => {
         const target = event.target
         const primaryModifier = event.ctrlKey || event.metaKey
         const key = event.key.toLowerCase()
+
+        if (primaryModifier && !event.altKey && !event.shiftKey && key === 'p') {
+            event.preventDefault()
+            openQuickOpen()
+            return
+        }
 
         if (primaryModifier && !event.altKey && !event.shiftKey && key === 'enter') {
             const form = target.closest?.('form[data-copilot-form], form[data-file-copilot-form]')
@@ -301,8 +320,7 @@ const applyPaneLayout = () => {
         const paneActive = toolsHere.length > 0
         paneStates[position] = { toolsHere, copilotActive, terminalActive, fileActive, paneActive }
         slots.pane?.classList.toggle('is-hidden', !paneActive)
-        const hideRightPaneTabs = position === 'right' && fileDockPosition === 'right'
-        slots.tabs?.classList.toggle('is-hidden', toolsHere.length < 2 || hideRightPaneTabs)
+        slots.tabs?.classList.toggle('is-hidden', toolsHere.length < 2)
         slots.copilot?.classList.toggle('is-hidden', !copilotActive)
         slots.terminal?.classList.toggle('is-hidden', !terminalActive)
         slots.file?.classList.toggle('is-hidden', !fileActive)
@@ -401,9 +419,15 @@ const setCopilotMode = async (mode) => {
         body: JSON.stringify({ mode })
     })
     const result = await response.json()
-    if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to save Copilot mode.')
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to save Kito mode.')
     copilotMode = normalizeCopilotMode(result.mode)
     updateCopilotModeControl()
+}
+const loadCopilotModeSetting = async () => {
+    const response = await fetch('/api/copilot/mode')
+    const result = await response.json()
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to load Kito mode.')
+    return normalizeCopilotMode(result.mode)
 }
 const confirmCopilotWrites = (mode, message = '') => mode !== 'execute'
     || window.confirm(`Execute mode can write workspace files or perform remote, test, and script actions. Allow those actions for this request?\n\nRequest: ${String(message).slice(0, 1000)}`)
@@ -415,7 +439,7 @@ document.addEventListener('change', async (event) => {
     const feedback = select.closest('form')?.querySelector('[data-copilot-feedback], [data-file-copilot-feedback]')
     try {
         await setCopilotMode(select.value)
-        if (feedback) feedback.textContent = `Copilot mode saved as ${copilotMode === 'plan' ? 'Plan' : 'Execute'}.`
+        if (feedback) feedback.textContent = `Kito mode saved as ${copilotMode === 'plan' ? 'Plan' : 'Execute'}.`
     } catch (error) {
         if (feedback) feedback.textContent = `Mode was not saved: ${error.message}`
         updateCopilotModeControl()
@@ -475,15 +499,15 @@ const showLastTerminalResult = () => {
 
 const cardCommands = commands.filter((cmd) => ['init', 'validate', 'pull', 'push', 'monit', 'script', 'config', 'context', 'test'].includes(cmd.name))
 const commandIcons = {
-    init: codicon('new-file'),
-    validate: codicon('check'),
-    pull: codicon('cloud-download'),
-    push: codicon('cloud-upload'),
-    monit: codicon('pulse'),
-    script: codicon('indent'),
-    config: codicon('settings-gear'),
-    context: codicon('server-environment'),
-    test: codicon('beaker')
+    init: tablerIcon('new-file'),
+    validate: tablerIcon('check'),
+    pull: tablerIcon('cloud-download'),
+    push: tablerIcon('cloud-upload'),
+    monit: tablerIcon('pulse'),
+    script: tablerIcon('indent'),
+    config: tablerIcon('settings-gear'),
+    context: tablerIcon('server-environment'),
+    test: tablerIcon('beaker')
 }
 
 const escapeHtml = (value) => String(value ?? '')
@@ -592,7 +616,7 @@ const getSectionLabel = (section) => {
     if (section === 'data') return 'Data'
     if (section === 'assets') return 'Assets'
     if (section === 'specs') return 'Specs'
-    if (section === 'copilot') return 'Copilot'
+    if (section === 'copilot') return 'Kito'
     if (section === 'config') return 'Config'
     if (section === 'context') return 'Context'
     if (section === 'monitor') return 'Monitor'
@@ -626,7 +650,7 @@ const refreshUserPopup = () => {
         userAvatar.setAttribute('aria-label', loggedIn ? `User menu for ${name}` : 'Sign in')
         userAvatar.innerHTML = loggedIn
             ? escapeHtml(initials)
-            : codicon('sign-in')
+            : tablerIcon('sign-in')
     }
 
     const nameEl = document.querySelector('#user-popup-name')
@@ -671,7 +695,7 @@ const renderHeaderBreadcrumb = () => {
     if (!headerBreadcrumb) return
 
     if (currentSection === 'overview' || currentSection === 'monitor' || currentSection === 'logs' || currentSection === 'copilot') {
-        headerBreadcrumb.innerHTML = `<span>${escapeHtml(currentSection === 'overview' ? 'overview' : currentSection === 'logs' ? 'monitor logs' : currentSection === 'copilot' ? 'copilot' : 'monitor')}</span>`
+        headerBreadcrumb.innerHTML = `<span>${escapeHtml(currentSection === 'overview' ? 'overview' : currentSection === 'logs' ? 'monitor logs' : currentSection === 'copilot' ? 'Kito' : 'monitor')}</span>`
         return
     }
 
@@ -733,9 +757,10 @@ const refreshTerminalTabLabel = () => {
     const label = visible ? 'Hide Terminal' : 'Show Terminal'
     terminalToggleTab.setAttribute('title', label)
     terminalToggleTab.setAttribute('aria-label', label)
-    terminalToggleTab.innerHTML = `
-        ${codicon(visible ? 'layout-panel-off' : 'terminal')}
-    `
+    const icon = terminalToggleTab.querySelector('.ui-icon')
+    if (icon) icon.outerHTML = tablerIcon(visible ? 'layout-panel-off' : 'terminal')
+    const text = terminalToggleTab.querySelector('.activity-more-item-label')
+    if (text) text.textContent = label
 }
 
 const setTerminalVisibility = (visible, skipSave = false) => {
@@ -1002,13 +1027,30 @@ const createCopilotAttachmentVisual = (attachment) => {
     const icon = document.createElement('span')
     icon.className = 'copilot-attachment-icon'
     icon.setAttribute('aria-hidden', 'true')
-    icon.innerHTML = codicon(attachment.kind === 'link' ? 'link' : 'attach')
+    icon.innerHTML = tablerIcon(attachment.kind === 'link' ? 'link' : 'attach')
     return icon
 }
 const renderCopilotPendingAttachments = (host) => {
     if (!host) return
     host.replaceChildren()
-    host.hidden = copilotPendingAttachments.length === 0
+    const showCurrentFileContext = !host.closest('[data-copilot-view]')?.classList.contains('is-empty')
+    host.hidden = copilotPendingAttachments.length === 0 && (!copilotFileContext?.path || !showCurrentFileContext)
+    if (copilotFileContext?.path && showCurrentFileContext) {
+        const chip = document.createElement('span')
+        chip.className = 'copilot-attachment-chip is-pending copilot-context-attachment'
+        chip.title = copilotFileContext.path
+        const visual = createCopilotAttachmentVisual({ source: 'workspace', name: copilotFileContext.name || copilotFileContext.path, path: copilotFileContext.path })
+        const name = document.createElement('span')
+        name.textContent = copilotFileContext.name || copilotFileContext.path
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'copilot-attachment-remove'
+        remove.dataset.removeCurrentFileContext = 'true'
+        remove.setAttribute('aria-label', `Remove current file ${name.textContent} from chat`)
+        remove.innerHTML = tablerIcon('close')
+        chip.append(visual, name, remove)
+        host.append(chip)
+    }
     copilotPendingAttachments.forEach((attachment, index) => {
         const chip = document.createElement('span')
         chip.className = 'copilot-attachment-chip is-pending'
@@ -1022,7 +1064,7 @@ const renderCopilotPendingAttachments = (host) => {
         remove.className = 'copilot-attachment-remove'
         remove.dataset.removeCopilotAttachment = String(index)
         remove.setAttribute('aria-label', `Remove attachment ${attachment.name}`)
-        remove.innerHTML = codicon('close')
+        remove.innerHTML = tablerIcon('close')
         chip.append(visual, webAnchor || name, remove)
         host.append(chip)
     })
@@ -1084,7 +1126,7 @@ const renderCopilotPendingChanges = (messageHost, messages) => {
         keep.className = 'copilot-change-action is-keep'
         keep.textContent = 'Keep'
         keep.disabled = busy
-        keep.setAttribute('aria-label', `Keep Copilot changes to ${undoItem.path}`)
+        keep.setAttribute('aria-label', `Keep Kito changes to ${undoItem.path}`)
         keep.addEventListener('click', () => {
             undoItem.kept = true
             undoItem.error = ''
@@ -1100,9 +1142,9 @@ const renderCopilotPendingChanges = (messageHost, messages) => {
         const undo = document.createElement('button')
         undo.type = 'button'
         undo.className = 'copilot-change-action is-undo'
-        undo.innerHTML = `${codicon('discard')} Undo`
+        undo.innerHTML = `${tablerIcon('discard')} Undo`
         undo.disabled = busy
-        undo.setAttribute('aria-label', `Undo Copilot changes to ${undoItem.path}`)
+        undo.setAttribute('aria-label', `Undo Kito changes to ${undoItem.path}`)
         undo.addEventListener('click', async () => {
             undo.disabled = true
             try {
@@ -1143,20 +1185,21 @@ const renderCopilotPendingChanges = (messageHost, messages) => {
 const renderCopilotMessages = (host, messages, promptRail = null) => {
     const fragment = document.createDocumentFragment()
     const prompts = []
+    const mainCopilotView = host.closest('[data-copilot-view]')
     for (const [messageIndex, message] of messages.entries()) {
         const article = document.createElement('article')
         article.className = `copilot-message is-${message.role}${message.pending ? ' is-pending' : ''}`
         article.dataset.copilotMessageIndex = String(messageIndex)
-        article.setAttribute('aria-label', message.role === 'user' ? 'Your message' : 'Copilot response')
+        article.setAttribute('aria-label', message.role === 'user' ? 'Your message' : 'Kito response')
         if (message.pending) article.setAttribute('aria-busy', 'true')
         const isUser = message.role === 'user'
-        const author = isUser ? (message.author || 'You') : 'Copilot'
-        const avatar = document.createElement('span')
-        avatar.className = `copilot-avatar is-${message.role}`
-        avatar.setAttribute('aria-hidden', 'true')
-        if (isUser) avatar.textContent = getCopilotInitials(author)
-        else avatar.innerHTML = codicon(message.pending ? 'copilot-in-progress' : 'copilot')
-        article.append(avatar)
+        if (isUser) {
+            const avatar = document.createElement('span')
+            avatar.className = 'copilot-avatar is-user'
+            avatar.setAttribute('aria-hidden', 'true')
+            avatar.textContent = getCopilotInitials(message.author || 'You')
+            article.append(avatar)
+        }
         const body = document.createElement('div')
         body.className = 'copilot-message-body'
         const content = document.createElement('div')
@@ -1176,7 +1219,7 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
                 const runPlan = document.createElement('button')
                 runPlan.type = 'button'
                 runPlan.className = 'btn-primary'
-                runPlan.innerHTML = `${codicon('play')} Run this plan`
+                runPlan.innerHTML = `${tablerIcon('play')} Run this plan`
                 runPlan.addEventListener('click', async () => {
                     try {
                         await setCopilotMode('execute')
@@ -1203,9 +1246,9 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
             const spinner = document.createElement('span')
             spinner.className = 'copilot-progress-spinner'
             spinner.setAttribute('aria-hidden', 'true')
-            spinner.innerHTML = codicon('loading')
+            spinner.innerHTML = tablerIcon('loading')
             const status = document.createElement('span')
-            status.textContent = 'Copilot is working on your request'
+            status.textContent = 'Kito is working on your request'
             const track = document.createElement('span')
             track.className = 'copilot-progress-track'
             track.setAttribute('aria-hidden', 'true')
@@ -1222,14 +1265,14 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
                 const failed = action.result?.error || action.result?.ok === false || action.result?.code !== undefined && action.result.code !== 0
                 const status = document.createElement('span')
                 status.className = `copilot-action-status${failed ? ' is-failed' : ''}`
-                status.innerHTML = `${codicon(failed ? 'error' : 'check')} ${failed ? 'Failed' : 'Completed'}`
+                status.innerHTML = `${tablerIcon(failed ? 'error' : 'check')} ${failed ? 'Failed' : 'Completed'}`
                 const name = document.createElement('strong')
                 name.textContent = action.tool
                 item.append(status, name)
                 if (action.requiresConfirmation) {
                     const warning = document.createElement('span')
                     warning.className = 'copilot-action-warning'
-                    warning.innerHTML = `${codicon('warning')} Review before run`
+                    warning.innerHTML = `${tablerIcon('warning')} Review before run`
                     item.append(warning)
                 }
                 if (action.arguments?.path) {
@@ -1267,12 +1310,17 @@ const renderCopilotMessages = (host, messages, promptRail = null) => {
             })
             promptRail.append(button)
         })
-        if (!host.dataset.copilotPromptRailBound) {
-            host.dataset.copilotPromptRailBound = 'true'
-            host.addEventListener('scroll', () => updateCopilotPromptRail(host, promptRail), { passive: true })
+        const scrollTarget = mainCopilotView?.closest('.main') || host
+        if (!scrollTarget.dataset.copilotPromptRailBound) {
+            scrollTarget.dataset.copilotPromptRailBound = 'true'
+            scrollTarget.addEventListener('scroll', () => updateCopilotPromptRail(host, promptRail), { passive: true })
         }
     }
-    host.scrollTop = host.scrollHeight
+    if (mainCopilotView) {
+        requestAnimationFrame(() => mainCopilotView.querySelector('[data-copilot-form]')?.scrollIntoView({ behavior: 'smooth', block: 'end' }))
+    } else {
+        host.scrollTop = host.scrollHeight
+    }
     updateCopilotPromptRail(host, promptRail)
 }
 const getCopilotStorageKey = () => {
@@ -1399,16 +1447,24 @@ const createCopilotChatSession = (fileContext = null) => {
         createdAt: now,
         updatedAt: now,
         fileContext: normalizeCopilotFileContext(fileContext),
+        fileContextDismissedPath: '',
         messages: []
     }
 }
 const getActiveCopilotChat = () => copilotChats.find((chat) => chat.id === activeCopilotChatId) || null
+const saveCopilotFileContextDismissal = (path) => {
+    try {
+        if (path) localStorage.setItem('oa.copilot.dismissedFileContext', path)
+        else localStorage.removeItem('oa.copilot.dismissedFileContext')
+    } catch { /* chat persistence remains the fallback */ }
+}
 const persistCopilotChats = () => {
     if (!copilotChatsLoaded || !copilotChatsStorageKey) return 'Chat history is not ready to save.'
     const activeChat = getActiveCopilotChat()
     if (activeChat) {
         activeChat.messages = copilotMessages
         activeChat.fileContext = normalizeCopilotFileContext(copilotFileContext)
+        activeChat.fileContextDismissedPath = copilotFileContextDismissedPath
         activeChat.title = getCopilotChatTitle(copilotMessages)
         activeChat.updatedAt = new Date().toISOString()
     }
@@ -1422,6 +1478,7 @@ const persistCopilotChats = () => {
             createdAt: chat.createdAt,
             updatedAt: chat.updatedAt,
             fileContext: normalizeCopilotFileContext(chat.fileContext),
+            fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath : '',
             messages: normalizeCopilotMessages(chat.messages)
         }))
     }
@@ -1448,6 +1505,7 @@ const ensureCopilotChatsLoaded = () => {
     activeCopilotChatId = ''
     copilotMessages = []
     copilotFileContext = null
+    copilotFileContextDismissedPath = ''
     copilotPendingAttachments = []
     try {
         const stored = localStorage.getItem(copilotChatsStorageKey)
@@ -1462,6 +1520,7 @@ const ensureCopilotChatsLoaded = () => {
                     createdAt: typeof chat.createdAt === 'string' ? chat.createdAt : new Date().toISOString(),
                     updatedAt: typeof chat.updatedAt === 'string' ? chat.updatedAt : new Date().toISOString(),
                     fileContext: normalizeCopilotFileContext(chat.fileContext),
+                    fileContextDismissedPath: typeof chat.fileContextDismissedPath === 'string' ? chat.fileContextDismissedPath : '',
                     messages: normalizeCopilotMessages(chat.messages)
                 }))
                 .sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)))
@@ -1482,6 +1541,7 @@ const ensureCopilotChatsLoaded = () => {
     const activeChat = getActiveCopilotChat()
     copilotMessages = activeChat?.messages || []
     copilotFileContext = activeChat?.fileContext || null
+    try { copilotFileContextDismissedPath = localStorage.getItem('oa.copilot.dismissedFileContext') || activeChat?.fileContextDismissedPath || '' } catch { copilotFileContextDismissedPath = activeChat?.fileContextDismissedPath || '' }
 }
 const renderCopilotChatControls = () => {
     const chatSelect = mainContent.querySelector('[data-copilot-chat-select]')
@@ -1496,6 +1556,8 @@ const renderCopilotChatControls = () => {
     chatSelect.value = activeCopilotChatId
     const requestPending = copilotMessages.some((message) => message.pending)
     chatSelect.disabled = requestPending || sortedChats.length < 2
+    const historyToolbar = mainContent.querySelector('.copilot-history-toolbar')
+    if (historyToolbar) historyToolbar.hidden = sortedChats.length < 2 || copilotMessages.length > 0
     mainContent.querySelector('[data-copilot-new-chat]')?.toggleAttribute('disabled', requestPending)
     const hasClearableState = copilotMessages.length > 0 || copilotFileContext !== null || copilotPendingAttachments.length > 0
     mainContent.querySelector('[data-copilot-clear]')?.toggleAttribute('disabled', requestPending || !hasClearableState)
@@ -1510,6 +1572,41 @@ const reportCopilotAttachmentFeedback = (message) => {
     document.querySelectorAll('[data-copilot-feedback], [data-file-copilot-feedback]').forEach((host) => {
         host.textContent = message
     })
+}
+const setCopilotFileContext = (context) => {
+    const normalized = normalizeCopilotFileContext(context)
+    if (!normalized) return false
+    if (copilotFileContextDismissedPath === normalized.path) return false
+    if (copilotFileContextDismissedPath && copilotFileContextDismissedPath !== normalized.path) {
+        copilotFileContextDismissedPath = ''
+        saveCopilotFileContextDismissal('')
+    }
+    copilotFileContext = normalized
+    const activeChat = getActiveCopilotChat()
+    if (activeChat) {
+        activeChat.fileContext = normalized
+        activeChat.fileContextDismissedPath = ''
+        persistCopilotChats()
+    }
+    renderCopilotChatViews()
+    renderCopilotChatControls()
+    return true
+}
+const removeCopilotFileContext = (path) => {
+    const removedPath = String(path || copilotFileContext?.path || '')
+    if (!removedPath || removedPath !== copilotFileContext?.path) return false
+    copilotFileContext = null
+    copilotFileContextDismissedPath = removedPath
+    saveCopilotFileContextDismissal(removedPath)
+    const activeChat = getActiveCopilotChat()
+    if (activeChat) {
+        activeChat.fileContext = null
+        activeChat.fileContextDismissedPath = removedPath
+        persistCopilotChats()
+    }
+    renderCopilotChatViews()
+    renderCopilotChatControls()
+    return true
 }
 const addCopilotAttachments = (attachments) => {
     let added = 0
@@ -1742,7 +1839,7 @@ const ensureCopilotWorkspacePicker = () => {
     dialog.setAttribute('aria-labelledby', 'copilot-workspace-picker-title')
     dialog.innerHTML = `
         <form method="dialog" class="copilot-workspace-picker-form">
-            <header><h2 id="copilot-workspace-picker-title">${codicon('folder')} Attach workspace files</h2><button type="button" class="copilot-picker-close" data-copilot-picker-close aria-label="Close">${codicon('close')}</button></header>
+            <header><h2 id="copilot-workspace-picker-title">${tablerIcon('folder')} Attach workspace files</h2><button type="button" class="copilot-picker-close" data-copilot-picker-close aria-label="Close">${tablerIcon('close')}</button></header>
             <label>Filter files<input type="search" data-copilot-picker-filter placeholder="Search by file name or path"></label>
             <select data-copilot-picker-files multiple size="10" aria-label="Workspace files"></select>
             <p data-copilot-picker-feedback role="status">Loading workspace files…</p>
@@ -1812,10 +1909,10 @@ const openCopilotWebLinkDialog = (form) => {
     dialog.setAttribute('aria-labelledby', 'copilot-link-dialog-title')
     dialog.innerHTML = `
         <section>
-            <header><h2 id="copilot-link-dialog-title">${codicon('link')} Add a web link</h2><button type="button" class="copilot-picker-close" data-copilot-link-close aria-label="Close">${codicon('close')}</button></header>
+            <header><h2 id="copilot-link-dialog-title">${tablerIcon('link')} Add a web link</h2><button type="button" class="copilot-picker-close" data-copilot-link-close aria-label="Close">${tablerIcon('close')}</button></header>
             <label for="copilot-web-link-input">Web address</label>
             <input id="copilot-web-link-input" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" data-copilot-link-input>
-            <p>Copilot receives the URL as a reference; the page contents are not downloaded.</p>
+            <p>Kito receives the URL as a reference; the page contents are not downloaded.</p>
             <p data-copilot-link-feedback role="status"></p>
             <footer><button type="button" class="btn-secondary" data-copilot-link-close>Cancel</button><button type="button" class="terminal-run" data-copilot-link-add>Add link</button></footer>
         </section>`
@@ -1939,6 +2036,10 @@ const bindCopilotAttachmentControls = (form) => {
         })
     }
     attachmentList?.addEventListener('click', (event) => {
+        if (event.target.closest('[data-remove-current-file-context]')) {
+            removeCopilotFileContext(copilotFileContext?.path || '')
+            return
+        }
         const remove = event.target.closest('[data-remove-copilot-attachment]')
         if (!remove) return
         copilotPendingAttachments.splice(Number(remove.dataset.removeCopilotAttachment), 1)
@@ -2111,6 +2212,8 @@ const clearCopilotMessages = () => {
     if (copilotMessages.some((message) => message.pending)) return 'Wait for the current response before clearing this chat.'
     copilotMessages = []
     copilotFileContext = null
+    copilotFileContextDismissedPath = ''
+    saveCopilotFileContextDismissal('')
     copilotPendingAttachments = []
     const storageError = persistCopilotChats()
     renderCopilotChatViews()
@@ -2125,6 +2228,8 @@ const startNewCopilotChat = () => {
     activeCopilotChatId = chat.id
     copilotMessages = chat.messages
     copilotFileContext = null
+    copilotFileContextDismissedPath = ''
+    saveCopilotFileContextDismissal('')
     copilotPendingAttachments = []
     const storageError = persistCopilotChats()
     renderCopilotChatViews()
@@ -2144,6 +2249,8 @@ const switchCopilotChat = (chatId) => {
     activeCopilotChatId = target.id
     copilotMessages = target.messages
     copilotFileContext = target.fileContext
+    copilotFileContextDismissedPath = target.fileContextDismissedPath || ''
+    saveCopilotFileContextDismissal(copilotFileContextDismissedPath)
     copilotPendingAttachments = []
     const storageError = persistCopilotChats()
     renderCopilotChatViews()
@@ -2155,6 +2262,22 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
     mode = normalizeCopilotMode(mode)
     if (fileContext?.path) {
         copilotFileContext = normalizeCopilotFileContext(fileContext)
+        copilotFileContextDismissedPath = ''
+        saveCopilotFileContextDismissal('')
+    }
+    const messageAttachments = [...copilotPendingAttachments]
+    if (fileContext?.type !== 'directory' && fileContext?.path) {
+        const extension = fileContext.name?.split('.').at(-1)?.toLowerCase() || fileContext.path.split('.').at(-1)?.toLowerCase() || ''
+        if (copilotAttachmentExtensions.has(extension) && !messageAttachments.some((attachment) => attachment.path === fileContext.path)) {
+            try {
+                const file = await loadFileContent(fileContext.path)
+                if (file?.ok && typeof file.content === 'string') {
+                    messageAttachments.unshift({ source: 'workspace', name: fileContext.name || fileContext.path.split('/').at(-1), path: fileContext.path, content: file.content })
+                }
+            } catch (error) {
+                console.warn('Unable to attach the current workspace file to Copilot.', error)
+            }
+        }
     }
     const userMessage = {
         role: 'user',
@@ -2162,7 +2285,7 @@ const sendCopilotMessage = async (message, fileContext = null, mode = copilotMod
         author: getCopilotAuthor(),
         mode,
         ...(skillCommand?.skill ? { skill: skillCommand.skill, skillPrompt: skillCommand.prompt } : {}),
-        attachments: normalizeCopilotAttachments(copilotPendingAttachments)
+        attachments: normalizeCopilotAttachments(messageAttachments)
     }
     copilotPendingAttachments = []
     const previousMessages = copilotMessages
@@ -2219,10 +2342,13 @@ contentUi = createContentUi({
     cardCommands,
     commandIcons,
     onUseCommand: (command) => terminalUi.setCommand(command),
+    onNavigate: (root) => root === 'quick-open' ? openQuickOpen() : document.querySelector('[data-root="' + CSS.escape(root) + '"]')?.click(),
     onRunSpecCommand: runWebCommand,
     onAddLocalPath: (relativePath) => terminalUi.upsertLocalPath(relativePath),
     getCopilotMessages: () => copilotMessages,
     getCopilotMode: () => copilotMode,
+    setCopilotFileContext,
+    removeCopilotFileContext,
     confirmCopilotWrites,
     renderCopilotMessages,
     registerCopilotChatView,
@@ -2239,7 +2365,7 @@ contentUi = createContentUi({
     }
 })
 
-const gitUi = createGitUi({ statusBar })
+const gitUi = createGitUi({ statusBar, sourceControlHost: document.querySelector('#more-source-control') || statusBar })
 
 const loadDirectoryEntries = async (path = '') => {
     const query = path ? `?path=${encodeURIComponent(path)}` : ''
@@ -2432,11 +2558,347 @@ const getRootPathForSection = (section) => {
     return ''
 }
 
+let quickOpenOverlay = null
+let quickOpenInput = null
+let quickOpenResults = null
+let quickOpenHint = null
+let quickOpenSelection = 0
+let quickOpenItems = []
+let quickOpenFileIndexPromise = null
+let quickOpenWorkspaceSymbolPromise = null
+const quickOpenIgnoredDirectories = new Set(['.git', '.cache', 'node_modules', 'vendor', 'dist', 'build', 'coverage'])
+const quickOpenCodeExtensions = new Set(['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'html', 'htm', 'css', 'scss', 'less', 'json', 'jsonc', 'py', 'go', 'java', 'cs', 'php', 'rb', 'sh', 'ps1', 'sql', 'vue', 'svelte'])
+const quickOpenCommands = [
+    { title: 'Go to Home', detail: 'Open the workspace overview', action: () => document.querySelector('[data-root="home"]')?.click() },
+    { title: 'Go to Data Explorer', detail: 'Browse workspace data', action: () => document.querySelector('[data-root="data"]')?.click() },
+    { title: 'Go to Specs Explorer', detail: 'Browse API and page specs', action: () => document.querySelector('[data-root="specs"]')?.click() },
+    { title: 'Go to Assets Explorer', detail: 'Browse workspace assets', action: () => document.querySelector('[data-root="assets"]')?.click() },
+    { title: 'Open Kito', detail: 'Open the AI chat workspace', action: () => document.querySelector('[data-root="copilot"]')?.click() },
+    { title: 'Open Preferences', detail: 'Configure workspace preferences', action: () => document.querySelector('[data-root="preferences"]')?.click() },
+    { title: 'Toggle Terminal', detail: 'Show or hide the terminal', action: () => terminalToggleTab?.click() },
+    { title: 'Quick Open', detail: 'Find a file by name', action: () => openQuickOpen() }
+]
+const ensureQuickOpenDialog = () => {
+    if (quickOpenOverlay) return
+    quickOpenOverlay = document.createElement('div')
+    quickOpenOverlay.className = 'quick-open-backdrop'
+    quickOpenOverlay.hidden = true
+    quickOpenOverlay.innerHTML = `
+        <section class="quick-open-dialog" role="dialog" aria-modal="true" aria-label="Quick Open">
+            <div class="quick-open-input-row"><i class="ui-icon ti ti-search" aria-hidden="true"></i><input class="quick-open-input" type="text" role="combobox" aria-autocomplete="list" aria-controls="quick-open-results" aria-expanded="true" placeholder="Search files by name…" autocomplete="off" spellcheck="false"></div>
+            <div class="quick-open-results" id="quick-open-results" role="listbox" aria-label="Quick Open results"></div>
+            <p class="quick-open-hint">Type a filename to search. Prefixes: <code>&gt;</code> commands <code>:</code> line <code>@</code> current file symbols <code>#</code> workspace symbols. <kbd>Esc</kbd> closes.</p>
+        </section>`
+    document.body.append(quickOpenOverlay)
+    quickOpenInput = quickOpenOverlay.querySelector('.quick-open-input')
+    quickOpenResults = quickOpenOverlay.querySelector('.quick-open-results')
+    quickOpenHint = quickOpenOverlay.querySelector('.quick-open-hint')
+    quickOpenInput.addEventListener('input', () => { void renderQuickOpenResults() })
+    quickOpenInput.addEventListener('keydown', handleQuickOpenKeydown)
+    quickOpenOverlay.addEventListener('pointerdown', (event) => {
+        if (event.target === quickOpenOverlay) closeQuickOpen()
+    })
+}
+const openQuickOpen = (initialValue = '') => {
+    ensureQuickOpenDialog()
+    quickOpenOverlay.hidden = false
+    quickOpenInput.value = initialValue
+    quickOpenSelection = 0
+    void renderQuickOpenResults()
+    quickOpenInput.focus()
+    quickOpenInput.setSelectionRange(initialValue.length, initialValue.length)
+}
+const closeQuickOpen = () => {
+    if (!quickOpenOverlay) return
+    quickOpenOverlay.hidden = true
+    quickOpenItems = []
+    quickOpenSelection = 0
+}
+const fuzzyScore = (candidate, query) => {
+    const text = String(candidate || '').toLowerCase()
+    const needle = String(query || '').toLowerCase().trim()
+    if (!needle) return 0
+    let score = 0
+    let cursor = 0
+    let previous = -2
+    for (const character of needle) {
+        const found = text.indexOf(character, cursor)
+        if (found < 0) return -1
+        score += found === previous + 1 ? 12 : 0
+        score += found === 0 || /[\s/_.-]/.test(text[found - 1] || '') ? 8 : 0
+        score -= found - cursor
+        previous = found
+        cursor = found + 1
+    }
+    return score - text.length * 0.015
+}
+const getQuickOpenFiles = async () => {
+    if (quickOpenFileIndexPromise) return quickOpenFileIndexPromise
+    quickOpenFileIndexPromise = (async () => {
+        const roots = ['$content', '$specs', 'assets']
+        const pending = roots.map((path) => ({ path }))
+        const files = []
+        let visitedDirectories = 0
+        while (pending.length && visitedDirectories < 1200 && files.length < 30000) {
+            const batch = pending.splice(0, 6)
+            const listings = await Promise.all(batch.map(async ({ path }) => {
+                try { return { path, entries: await loadDirectoryEntries(path) } } catch { return { path, entries: [] } }
+            }))
+            visitedDirectories += listings.length
+            for (const { entries } of listings) {
+                for (const entry of entries) {
+                    if (entry.type === 'directory') {
+                        if (!entry.isSymbolicLink && !quickOpenIgnoredDirectories.has(entry.name.toLowerCase())) pending.push({ path: entry.path })
+                    } else if (entry.type === 'file') {
+                        files.push({ path: entry.path, name: entry.name, sizeBytes: entry.sizeBytes || 0 })
+                    }
+                    if (files.length >= 30000) break
+                }
+            }
+        }
+        return files
+    })().catch((error) => {
+        quickOpenFileIndexPromise = null
+        throw error
+    })
+    return quickOpenFileIndexPromise
+}
+const getQuickOpenCurrentFile = () => {
+    const context = contentUi?.getOpenWorkspaceContext?.()
+    if (!context?.path || context.type === 'directory') return null
+    const editor = mainContent.querySelector('[data-file-content-form] [name="fileContent"], .spec-code-input')
+    return { path: context.path, name: context.name || context.path.split('/').at(-1), text: editor?.value ?? '' }
+}
+const extractQuickOpenSymbols = (text) => {
+    const source = String(text || '')
+    const symbols = new Map()
+    const add = (name, line, kind = 'symbol') => {
+        const value = String(name || '').trim()
+        if (!value || value.length > 120 || symbols.has(`${value}:${line}`)) return
+        symbols.set(`${value}:${line}`, { name: value, line, kind })
+    }
+    const patterns = [
+        { regex: /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|enum|namespace)\s+([\w$]+)/gm, kind: 'declaration' },
+        { regex: /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)/gm, kind: 'variable' },
+        { regex: /^\s*(?:async\s+)?([\w$]+)\s*\([^\n]*\)\s*\{/gm, kind: 'method' },
+        { regex: /\bid\s*=\s*["']([^"']+)["']/gi, kind: 'id' },
+        { regex: /\bclass\s*=\s*["']([^"']+)["']/gi, kind: 'class' },
+        { regex: /\{\{\s*(?![#/!>])([^{}]+?)\s*\}\}/g, kind: 'template-variable' },
+        { regex: /^\s*([.#][\w-]+)\s*(?:,|\{)/gm, kind: 'selector' }
+    ]
+    for (const { regex, kind } of patterns) {
+        let match
+        while ((match = regex.exec(source))) {
+            const line = source.slice(0, match.index).split('\n').length
+            if (kind === 'template-variable') {
+                const name = match[1].trim()
+                if (name !== 'this' && /^[\w$.[\]-]+$/.test(name)) add(name, line, kind)
+            } else if (kind === 'class') {
+                match[1].split(/\s+/).filter((name) => /^[\w-]+$/.test(name)).forEach((name) => add(`.${name}`, line, kind))
+            } else add(match[1], line, kind)
+        }
+    }
+    return [...symbols.values()].sort((left, right) => left.line - right.line || left.name.localeCompare(right.name))
+}
+const getQuickOpenWorkspaceSymbols = async () => {
+    if (quickOpenWorkspaceSymbolPromise) return quickOpenWorkspaceSymbolPromise
+    quickOpenWorkspaceSymbolPromise = (async () => {
+        const files = await getQuickOpenFiles()
+        const candidates = files.filter((file) => quickOpenCodeExtensions.has(file.name.split('.').at(-1)?.toLowerCase() || '') && file.sizeBytes <= 512 * 1024).slice(0, 2500)
+        const symbols = []
+        for (let index = 0; index < candidates.length; index += 10) {
+            const batch = candidates.slice(index, index + 10)
+            const rows = await Promise.all(batch.map(async (file) => {
+                try {
+                    const payload = await loadFileContent(file.path)
+                    return payload?.ok && typeof payload.content === 'string'
+                        ? extractQuickOpenSymbols(payload.content).map((symbol) => ({ ...symbol, path: file.path, fileName: file.name }))
+                        : []
+                } catch { return [] }
+            }))
+            symbols.push(...rows.flat())
+        }
+        return symbols
+    })().catch((error) => {
+        quickOpenWorkspaceSymbolPromise = null
+        throw error
+    })
+    return quickOpenWorkspaceSymbolPromise
+}
+const getQuickOpenMode = (raw) => {
+    const prefix = raw[0]
+    if (prefix === '>') return { mode: 'commands', query: raw.slice(1).trim() }
+    if (prefix === ':') return { mode: 'line', query: raw.slice(1).trim() }
+    if (prefix === '@') return { mode: 'current-symbols', query: raw.slice(1).trim() }
+    if (prefix === '#') return { mode: 'workspace-symbols', query: raw.slice(1).trim() }
+    return { mode: 'files', query: raw.trim() }
+}
+const renderQuickOpenResults = async () => {
+    if (!quickOpenOverlay || quickOpenOverlay.hidden) return
+    const rawInput = quickOpenInput.value
+    const { mode, query } = getQuickOpenMode(rawInput)
+    const modeLabels = {
+        files: 'Fuzzy search project files by filename',
+        commands: 'Command Palette · choose a workspace command',
+        line: 'Go to a line number in the current file',
+        'current-symbols': 'Symbols in the current file',
+        'workspace-symbols': 'Symbols across the workspace'
+    }
+    quickOpenHint.innerHTML = `${escapeHtml(modeLabels[mode])} · <code>&gt;</code> commands <code>:</code> line <code>@</code> file symbols <code>#</code> workspace symbols <kbd>Esc</kbd> closes.`
+    quickOpenResults.replaceChildren()
+    quickOpenItems = []
+    quickOpenSelection = 0
+    const showLoading = (message) => {
+        const item = document.createElement('p')
+        item.className = 'quick-open-empty'
+        item.textContent = message
+        quickOpenResults.append(item)
+    }
+    const makeItem = (item) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'quick-open-result'
+        button.setAttribute('role', 'option')
+        button.innerHTML = `<i class="ui-icon ${item.icon || 'ti ti-file'}" aria-hidden="true"></i><span class="quick-open-result-copy"><span class="quick-open-result-title">${escapeHtml(item.title)}</span><span class="quick-open-result-path">${escapeHtml(item.path || item.detail || '')}</span></span><span class="quick-open-result-meta">${escapeHtml(item.meta || '')}</span>`
+        button.__quickOpenItem = item
+        button.addEventListener('click', () => { void activateQuickOpenItem(item) })
+        quickOpenResults.append(button)
+        quickOpenItems.push(item)
+    }
+    let items = []
+    try {
+        if (mode === 'commands') {
+            items = quickOpenCommands
+                .map((command) => ({ ...command, score: query ? Math.max(fuzzyScore(command.title, query), fuzzyScore(command.detail, query)) : 0 }))
+                .filter((command) => command.score >= 0)
+                .sort((left, right) => right.score - left.score)
+                .slice(0, 30)
+                .map((command) => ({ ...command, icon: 'ti ti-terminal-2', meta: 'Command' }))
+        } else if (mode === 'line') {
+            const current = getQuickOpenCurrentFile()
+            const line = Number.parseInt(query, 10)
+            if (current && Number.isInteger(line) && line > 0) items = [{ kind: 'line', title: `Go to line ${line}`, path: current.path, line, icon: 'ti ti-arrow-right', meta: 'Line' }]
+            else if (!current) showLoading('Open a file first, then type : followed by a line number.')
+            else showLoading('Type a line number, for example :42.')
+        } else if (mode === 'current-symbols') {
+            const current = getQuickOpenCurrentFile()
+            if (!current) showLoading('Open a file first to browse its symbols.')
+            else {
+                const symbols = extractQuickOpenSymbols(current.text)
+                items = symbols
+                    .map((symbol) => ({ ...symbol, path: current.path, title: symbol.name, kind: 'symbol', icon: 'ti ti-hash', meta: `Line ${symbol.line}`, score: query ? fuzzyScore(symbol.name, query) : 0 }))
+                    .filter((symbol) => symbol.score >= 0)
+                    .sort((left, right) => right.score - left.score || left.line - right.line)
+                    .slice(0, 60)
+            }
+        } else if (mode === 'workspace-symbols') {
+            if (!quickOpenWorkspaceSymbolPromise) {
+                showLoading('Indexing workspace symbols…')
+                const symbols = await getQuickOpenWorkspaceSymbols()
+                if (quickOpenOverlay.hidden || quickOpenInput.value !== rawInput) return
+                items = symbols
+            } else items = await getQuickOpenWorkspaceSymbols()
+            items = items
+                .map((symbol) => ({ ...symbol, title: symbol.name, kind: 'symbol', icon: 'ti ti-hash', meta: `Line ${symbol.line}`, score: query ? fuzzyScore(`${symbol.name} ${symbol.path}`, query) : 0 }))
+                .filter((symbol) => symbol.score >= 0)
+                .sort((left, right) => right.score - left.score || left.path.localeCompare(right.path) || left.line - right.line)
+                .slice(0, 60)
+        } else {
+            if (!quickOpenFileIndexPromise) showLoading('Indexing project files…')
+            const files = await getQuickOpenFiles()
+            if (quickOpenOverlay.hidden || quickOpenInput.value !== rawInput) return
+            items = files
+                .map((file) => ({ ...file, title: file.name, kind: 'file', icon: 'ti ti-file', meta: file.path.split('/')[0], score: query ? Math.max(fuzzyScore(file.name, query), fuzzyScore(file.path, query) - 3) : 0 }))
+                .filter((file) => file.score >= 0)
+                .sort((left, right) => right.score - left.score || left.path.localeCompare(right.path))
+                .slice(0, 60)
+        }
+    } catch (error) {
+        showLoading(error.message || 'Unable to search this workspace.')
+        return
+    }
+    quickOpenResults.replaceChildren()
+    if (!items.length) {
+        showLoading(mode === 'line' || mode === 'current-symbols' ? 'No matching items.' : 'No matches found.')
+        return
+    }
+    items.forEach(makeItem)
+    updateQuickOpenSelection()
+}
+const updateQuickOpenSelection = () => {
+    quickOpenItems = [...quickOpenResults.querySelectorAll('.quick-open-result')].map((button) => button.__quickOpenItem).filter(Boolean)
+    quickOpenResults.querySelectorAll('.quick-open-result').forEach((button, index) => {
+        button.classList.toggle('is-selected', index === quickOpenSelection)
+        button.setAttribute('aria-selected', String(index === quickOpenSelection))
+        if (index === quickOpenSelection) button.scrollIntoView({ block: 'nearest' })
+    })
+}
+const activateQuickOpenItem = async (item) => {
+    if (item.action) {
+        closeQuickOpen()
+        item.action()
+        return
+    }
+    if (item.kind === 'line') {
+        closeQuickOpen()
+        jumpToQuickOpenLine(item.line)
+        return
+    }
+    if (item.kind === 'symbol') {
+        closeQuickOpen()
+        await openQuickOpenFile(item.path)
+        jumpToQuickOpenLine(item.line)
+        return
+    }
+    if (item.kind === 'file') {
+        closeQuickOpen()
+        await openQuickOpenFile(item.path)
+    }
+}
+const openQuickOpenFile = async (path) => {
+    const section = path.startsWith('$specs/') ? 'specs' : path.startsWith('assets/') ? 'assets' : 'data'
+    const parentPath = path.slice(0, path.lastIndexOf('/')) || getRootPathForSection(section)
+    currentRoot = section
+    isExplorerVisible = true
+    syncActivityBar()
+    await openDirectory(parentPath, section, path)
+    await renderDirectoryNav(parentPath, section)
+    applyPaneLayout()
+}
+const jumpToQuickOpenLine = (requestedLine) => {
+    const editor = mainContent.querySelector('[data-file-content-form] [name="fileContent"], .spec-code-input')
+    if (!editor) return
+    const lines = editor.value.split('\n')
+    const line = Math.max(1, Math.min(Number(requestedLine) || 1, lines.length))
+    const offset = lines.slice(0, line - 1).reduce((total, value) => total + value.length + 1, 0)
+    editor.focus()
+    editor.setSelectionRange(offset, offset)
+    const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight) || 20
+    editor.scrollTop = Math.max(0, (line - 1) * lineHeight - lineHeight * 2)
+    editor.dispatchEvent(new Event('scroll', { bubbles: false }))
+}
+const handleQuickOpenKeydown = (event) => {
+    if (event.key === 'Escape') {
+        event.preventDefault()
+        closeQuickOpen()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        quickOpenSelection = Math.max(0, Math.min(quickOpenItems.length - 1, quickOpenSelection + (event.key === 'ArrowDown' ? 1 : -1)))
+        updateQuickOpenSelection()
+    } else if (event.key === 'Enter') {
+        event.preventDefault()
+        const selected = quickOpenItems[quickOpenSelection]
+        if (selected) void activateQuickOpenItem(selected)
+    }
+}
+
 const openOverview = async () => {
     currentPath = ''
     currentSection = 'overview'
     currentRoot = 'home'
+    isExplorerVisible = false
     syncActivityBar()
+    applyPaneLayout()
     refreshTopbar()
     renderHeaderBreadcrumb()
     await contentUi.renderHome(currentContextData, currentGitSummary)
@@ -2502,7 +2964,7 @@ const renderCopilotSetup = ({ status = {}, error = '' } = {}) => {
                 <label>API token<input name="token" type="password" autocomplete="new-password" placeholder="${status.hasToken ? 'Already configured; enter a new token to replace it' : 'Enter a token if the endpoint requires one'}"></label>
                 <label class="copilot-setup-checkbox"><input name="encrypt" type="checkbox" checked> Encrypt token when saving</label>
                 <label class="copilot-setup-checkbox"><input name="clearToken" type="checkbox"> Clear any saved token</label>
-                <div class="copilot-form-actions"><button type="button" class="btn-secondary" data-copilot-back>Back to Copilot</button><span data-copilot-setup-feedback aria-live="polite"></span><button type="submit" class="btn-primary" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save and retry</button></div>
+                <div class="copilot-form-actions"><button type="button" class="btn-secondary" data-copilot-back>Back to Kito</button><span data-copilot-setup-feedback aria-live="polite"></span><button type="submit" class="btn-primary" data-keyboard-action="save" data-keyboard-shortcut="primary+s">Save and retry</button></div>
             </form>
         </section>`
 
@@ -2535,17 +2997,21 @@ const renderCopilotSetup = ({ status = {}, error = '' } = {}) => {
             await openCopilot()
         } catch (saveError) {
             submit.disabled = false
-            feedback.textContent = saveError.message || 'Unable to save Copilot settings.'
+            feedback.textContent = saveError.message || 'Unable to save Kito settings.'
         }
     })
 }
 
 const openCopilot = async () => {
+    isExplorerVisible = false
+    syncActivityBar()
+    applyPaneLayout()
     if (!contextLoaded) await loadContext()
     ensureCopilotChatsLoaded()
+    const activeChat = getActiveCopilotChat()
     if (['data', 'specs', 'assets'].includes(currentSection)) {
         const openItem = contentUi?.getOpenWorkspaceContext()
-        copilotFileContext = openItem
+        const nextContext = openItem
             ? {
                 ...openItem,
                 path: String(openItem.path || '')
@@ -2554,8 +3020,19 @@ const openCopilot = async () => {
                     .replace(/^\$specs(?=\/|$)/, 'specs')
             }
             : getActiveCopilotChat()?.fileContext || null
+        if (nextContext?.path === copilotFileContextDismissedPath) {
+            copilotFileContext = null
+        } else {
+            copilotFileContext = nextContext
+            if (nextContext?.path && nextContext.path !== copilotFileContextDismissedPath) {
+                copilotFileContextDismissedPath = ''
+                saveCopilotFileContextDismissal('')
+            }
+        }
     } else if (currentSection !== 'copilot') {
         copilotFileContext = getActiveCopilotChat()?.fileContext || null
+        copilotFileContextDismissedPath = activeChat?.fileContextDismissedPath || copilotFileContextDismissedPath
+        saveCopilotFileContextDismissal(copilotFileContextDismissedPath)
     }
     let copilotSkills = []
     let copilotSkillsError = ''
@@ -2566,9 +3043,9 @@ const openCopilot = async () => {
             copilotSkillsError = error?.message || 'Unable to load folder skills.'
         }
     }
-    const activeChat = getActiveCopilotChat()
     if (activeChat) {
         activeChat.fileContext = normalizeCopilotFileContext(copilotFileContext)
+        activeChat.fileContextDismissedPath = copilotFileContextDismissedPath
         persistCopilotChats()
     }
 
@@ -2586,7 +3063,7 @@ const openCopilot = async () => {
     refreshTerminalTabLabel()
     refreshTopbar()
     renderHeaderBreadcrumb()
-    mainContent.innerHTML = '<section class="card copilot-view copilot-loading"><p>Connecting to Copilot…</p></section>'
+    mainContent.innerHTML = '<section class="card copilot-view copilot-loading"><p>Connecting to Kito…</p></section>'
     try {
         const response = await fetch('/api/copilot/status')
         const status = await response.json()
@@ -2595,91 +3072,75 @@ const openCopilot = async () => {
         mainContent.innerHTML = `
             <section class="card copilot-view" data-copilot-view>
                 <header class="copilot-header">
-                    <div class="copilot-heading">
-                        <span class="copilot-brand-mark" aria-hidden="true">${codicon('copilot')}</span>
-                        <div>
-                            <p class="copilot-eyebrow">OA WORKSPACE ASSISTANT</p>
-                            <h1>Copilot</h1>
-                            <p class="copilot-subtitle">A focused assistant for your workspace.</p>
-                        </div>
-                    </div>
+                    <div class="copilot-heading"><h1>Kito</h1></div>
                     <div class="copilot-header-actions">
-                        <details class="copilot-status">
-                            <summary title="View connection details"><span class="copilot-status-dot" aria-hidden="true"></span><span>Configured</span><span class="copilot-status-model">${escapeHtml(status.model || 'Auto model')}</span></summary>
-                            <div class="copilot-status-details">
-                                <span>Endpoint <code>${escapeHtml(status.endpoint)}</code></span>
-                                <span>Type <code>${escapeHtml(status.type)}</code></span>
-                                <span>Token ${status.hasToken ? 'configured' : 'not configured'}</span>
-                            </div>
-                        </details>
-                        <div class="copilot-layout-control"><span>Chat pane</span><div data-copilot-position-control></div></div>
-                        <button type="button" class="btn-secondary" data-copilot-setup>${codicon('settings-gear')} AI settings</button>
-                        <button type="button" class="btn-secondary" data-copilot-config>${codicon('gear')} Workspace config</button>
-                        <label class="sr-only" for="copilot-chat-select">Saved chats</label>
-                        <select class="copilot-chat-select" id="copilot-chat-select" data-copilot-chat-select aria-label="Saved chats"></select>
-                        <button type="button" class="btn-secondary copilot-new-chat" data-copilot-new-chat>${codicon('add')} New chat</button>
+                        <button type="button" class="copilot-new-chat" data-copilot-new-chat aria-label="New chat" title="New chat">${tablerIcon('add')}</button>
                         <button type="button" class="copilot-clear" data-copilot-clear aria-label="Clear chat" title="Clear chat">
-                            ${codicon('clear-all')}
-                            <span>Clear</span>
+                            ${tablerIcon('clear-all')}
                         </button>
                     </div>
                 </header>
                 <p class="copilot-storage-feedback" data-copilot-storage-feedback role="status" hidden></p>
                 <div class="copilot-conversation">
                     <div class="copilot-empty-state" data-copilot-empty-state>
-                        <span class="copilot-empty-mark" aria-hidden="true">${codicon('copilot')}</span>
+                        <span class="copilot-empty-mark" aria-hidden="true">${tablerIcon('copilot')}</span>
                         <p class="copilot-eyebrow">READY WHEN YOU ARE</p>
                         <h2 data-copilot-empty-title>What can I help you with?</h2>
                         <p data-copilot-empty-copy>Choose a suggestion or describe a task in your workspace.</p>
                     </div>
                     <div class="copilot-history-layout" data-copilot-history-layout hidden>
-                        <div class="copilot-messages" data-copilot-messages role="log" aria-live="polite" aria-relevant="additions text"></div>
-                        <nav class="copilot-prompt-rail" data-copilot-prompt-rail aria-label="Your prompts"></nav>
+                        <div class="copilot-history-toolbar">
+                            <label class="sr-only" for="copilot-chat-select">Saved chats</label>
+                            <select class="copilot-chat-select" id="copilot-chat-select" data-copilot-chat-select aria-label="Saved chats"></select>
+                        </div>
+                        <div class="copilot-history-messages">
+                            <div class="copilot-messages" data-copilot-messages role="log" aria-live="polite" aria-relevant="additions text"></div>
+                            <nav class="copilot-prompt-rail" data-copilot-prompt-rail aria-label="Your prompts"></nav>
+                        </div>
                     </div>
                 </div>
                 <form class="copilot-form" data-copilot-form>
                     <div class="copilot-file-context" data-copilot-context hidden></div>
-                    <div class="copilot-pending-changes" data-copilot-pending-changes aria-label="Changes made by Copilot" hidden></div>
+                    <div class="copilot-pending-changes" data-copilot-pending-changes aria-label="Changes made by Kito" hidden></div>
                     <div class="copilot-attachment-list" data-copilot-attachment-list aria-label="Attachments" hidden></div>
                     <div class="copilot-suggestions" data-copilot-suggestions role="group" aria-label="Suggested prompts"></div>
                     <label class="sr-only" for="copilot-message">Message</label>
                     <div class="copilot-composer">
-                        <textarea id="copilot-message" name="message" rows="3" maxlength="4000" placeholder="Ask Copilot about your workspace…" required></textarea>
+                        <textarea id="copilot-message" name="message" rows="3" maxlength="4000" placeholder="Ask Kito about your workspace…" required></textarea>
                         <input type="file" data-copilot-local-input multiple accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.jsx,.html,.htm,.css,.scss,.less,.yaml,.yml,.xml,.csv,.log,.py,.go,.java,.cs,.php,.rb,.sh,.ps1,.sql,.ini,.toml,.properties" hidden>
                         <div class="copilot-composer-actions">
                             <div class="copilot-composer-tools">
                                 <div class="copilot-attachment-menu" data-copilot-attachment-menu>
-                                    <button type="button" class="copilot-attachment-menu-toggle" data-copilot-attachment-menu-toggle aria-expanded="false" aria-controls="copilot-attachment-options" aria-label="Add attachments" title="Add attachments">${codicon('add')}</button>
+                                    <button type="button" class="copilot-attachment-menu-toggle" data-copilot-attachment-menu-toggle aria-expanded="false" aria-controls="copilot-attachment-options" aria-label="Add attachments" title="Add attachments">${tablerIcon('add')}</button>
                                     <div id="copilot-attachment-options" class="copilot-attachment-menu-panel" data-copilot-attachment-menu-panel role="group" aria-label="Attachment options" hidden>
                                         <div class="copilot-dropzone" data-copilot-dropzone tabindex="0" aria-label="Paste screenshots or files, or drop files here">
-                                            ${codicon('attach')}<strong>Paste screenshots or files</strong><span>Drop files here, or focus this area and paste.</span>
+                                            ${tablerIcon('attach')}<strong>Paste screenshots or files</strong><span>Drop files here, or focus this area and paste.</span>
                                         </div>
-                                        <button type="button" class="copilot-attachment-option" data-copilot-local-button>${codicon('file')} Upload file from local machine</button>
-                                        <button type="button" class="copilot-attachment-option" data-copilot-workspace-button>${codicon('folder')} Select a workspace file</button>
-                                        <button type="button" class="copilot-attachment-option" data-copilot-link-button>${codicon('link')} Add link from the web</button>
+                                        <button type="button" class="copilot-attachment-option" data-copilot-local-button>${tablerIcon('file')} Upload file from local machine</button>
+                                        <button type="button" class="copilot-attachment-option" data-copilot-workspace-button>${tablerIcon('folder')} Select a workspace file</button>
+                                        <button type="button" class="copilot-attachment-option" data-copilot-link-button>${tablerIcon('link')} Add link from the web</button>
                                         <p>Web links are sent as references; page contents are not downloaded.</p>
                                     </div>
                                 </div>
                                 <label class="copilot-mode-select-label">
-                                    <span class="sr-only">Copilot mode</span>
-                                    <select data-copilot-mode-select aria-label="Copilot mode">
+                                    <select data-copilot-mode-select aria-label="Kito mode">
                                         <option value="plan">Plan</option>
                                         <option value="execute">Execute</option>
                                     </select>
                                 </label>
                                 <div class="copilot-skill-picker" data-copilot-skill-picker>
-                                    <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="copilot-skill-options"><span>${codicon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
+                                    <button type="button" class="copilot-skill-toggle" data-copilot-skill-toggle aria-expanded="false" aria-label="Browse folder skills" aria-controls="copilot-skill-options"><span>${tablerIcon('lightbulb')}</span><span>Skills</span><span class="copilot-skill-count" data-copilot-skill-count>0</span></button>
                                     <div class="copilot-skill-menu" data-copilot-skill-menu hidden>
                                         <p class="copilot-skill-menu-title">Folder skills <span>Type / to search</span></p>
                                         <div id="copilot-skill-options" data-copilot-skill-options role="listbox" aria-label="Available folder skills"></div>
                                     </div>
                                 </div>
                             </div>
-                            <button type="submit" class="copilot-send" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${codicon('arrow-up')}</button>
+                            <button type="submit" class="copilot-send" data-keyboard-shortcut="primary+enter" aria-label="Send message" title="Send message">${tablerIcon('arrow-up')}</button>
                         </div>
                     </div>
                     <p class="copilot-skill-feedback" data-copilot-skill-feedback role="status" aria-live="polite"></p>
-                    <p class="copilot-mode-hint" data-copilot-plan-hint role="status" hidden>${codicon('lightbulb')} Copilot is in Plan mode. It will analyze but not execute. Switch to Execute to run.</p>
+                    <p class="copilot-mode-hint" data-copilot-plan-hint role="status" hidden>${tablerIcon('lightbulb')} Kito is in Plan mode. It will analyze but not execute. Switch to Execute to run.</p>
                     <div class="copilot-form-footer">
                         <span class="copilot-safety-note">Requests, attached files, and screenshots go to your AI endpoint. Plan mode only analyzes; Execute mode asks before write or remote actions.</span>
                         <span data-copilot-feedback aria-live="polite"></span>
@@ -2747,6 +3208,7 @@ const openCopilot = async () => {
             const hasMessages = copilotMessages.length > 0
             emptyState.hidden = hasMessages
             historyLayout.hidden = !hasMessages
+            mainContent.querySelector('[data-copilot-view]')?.classList.toggle('is-empty', !hasMessages)
             renderCopilotContext()
             renderCopilotPendingAttachments(attachmentList)
             renderCopilotMessages(messageList, copilotMessages, promptRail)
@@ -2767,28 +3229,6 @@ const openCopilot = async () => {
         }
         updateCopilotModeControl()
 
-        mainContent.querySelector('[data-copilot-setup]')?.addEventListener('click', () => renderCopilotSetup({ status }))
-        document.querySelectorAll('[data-copilot-config]').forEach((button) => {
-            button.addEventListener('click', async () => {
-                await openConfig()
-                await renderDirectoryNav('', 'config')
-            })
-        })
-        const copilotPositionControl = createPanePositionControl({
-            label: 'Chat',
-            position: copilotPosition,
-            onChange: async (nextPosition) => {
-                await saveLayoutPreference('ux.copilot.position', nextPosition)
-                copilotPosition = nextPosition
-                activePaneTool = 'copilot'
-                if (terminalPosition === 'middle') isTerminalMiddleActive = false
-                placeCopilotForm(nextPosition)
-                applyPaneLayout()
-                refreshTerminalTabLabel()
-                syncFragmentState()
-            }
-        })
-        mainContent.querySelector('[data-copilot-position-control]')?.append(copilotPositionControl.element)
         mainContent.querySelector('[data-copilot-new-chat]')?.addEventListener('click', () => {
             const feedback = copilotForm.querySelector('[data-copilot-feedback]')
             feedback.textContent = startNewCopilotChat()
@@ -2965,8 +3405,13 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
             section: currentSection,
             payload: metaPayload,
             getCopilotMessages: () => copilotMessages,
+            getCopilotMode: () => copilotMode,
+            getCopilotChatId: () => activeCopilotChatId,
+            confirmCopilotWrites,
             renderCopilotMessages,
             renderCopilotPendingAttachments,
+            setCopilotFileContext,
+            removeCopilotFileContext,
             bindCopilotAttachmentControls,
             bindCopilotSkillControls,
             registerCopilotChatView,
@@ -3028,18 +3473,18 @@ const openDirectory = async (path = '', section = currentSection, selectedPath =
 }
 
 const navIcons = {
-    overview: codicon('home', 'nav-icon'),
-    data: codicon('database', 'nav-icon'),
-    specs: codicon('file-code', 'nav-icon'),
-    pinned: codicon('pin', 'nav-icon'),
-    config: codicon('settings-gear', 'nav-icon'),
-    context: codicon('server-environment', 'nav-icon'),
-    help: codicon('question', 'nav-icon'),
-    folder: codicon('folder', 'nav-icon'),
-    folderOpen: codicon('folder-opened', 'nav-icon'),
-    test: codicon('beaker', 'nav-icon'),
-    chevron: codicon('chevron-right', 'tree-chevron-icon'),
-    parent: codicon('arrow-left', 'nav-icon')
+    overview: tablerIcon('home', 'nav-icon'),
+    data: tablerIcon('database', 'nav-icon'),
+    specs: tablerIcon('file-code', 'nav-icon'),
+    pinned: tablerIcon('pin', 'nav-icon'),
+    config: tablerIcon('settings-gear', 'nav-icon'),
+    context: tablerIcon('server-environment', 'nav-icon'),
+    help: tablerIcon('question', 'nav-icon'),
+    folder: tablerIcon('folder', 'nav-icon'),
+    folderOpen: tablerIcon('folder-opened', 'nav-icon'),
+    test: tablerIcon('beaker', 'nav-icon'),
+    chevron: tablerIcon('chevron-right', 'tree-chevron-icon'),
+    parent: tablerIcon('arrow-left', 'nav-icon')
 }
 
 const renderDirectoryNav = async (path = currentPath, section = currentSection, ensureCurrentPath = true) => {
@@ -3148,7 +3593,7 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
                                 <button type="button" class="nav-link ${section === 'config' ? 'is-active' : ''}" data-page="config">${navIcons.config}<span>Configuration</span></button>
                                 ${section === 'config' ? configSections || '<p class="summary nav-empty">No config sections</p>' : ''}
                                 <button type="button" class="nav-link ${section === 'context' ? 'is-active' : ''}" data-page="context">${navIcons.context}<span>Context</span></button>
-                                <button type="button" class="nav-link" data-page="user">${codicon('account', 'nav-icon user-nav-icon')}<span>Current User</span></button>
+                                <button type="button" class="nav-link" data-page="user">${tablerIcon('account', 'nav-icon user-nav-icon')}<span>Current User</span></button>
                                 <button type="button" class="nav-link ${section === 'changelog' ? 'is-active' : ''}" data-page="changelog">${navIcons.specs}<span>Changelog</span></button>
                                 <button type="button" class="nav-link ${section === 'help' ? 'is-active' : ''}" data-page="help">${navIcons.help}<span>Help</span></button>
                             </div>
@@ -3369,7 +3814,18 @@ const loadContext = async () => {
         sessionExpiryMs = data.session?.expiresAt ? new Date(data.session.expiresAt).getTime() : null
         renderSessionTimeLeft()
 
-        ui.progress({ value: 80, message: 'Refreshing Git status...' })
+        if (currentSection === 'overview') await contentUi.renderHome(data, currentGitSummary)
+
+        ui.progress(false)
+        void gitUi.loadGitStatus().then(async (summary) => {
+            if (!summary) return
+            currentGitSummary = summary
+            if (currentSection === 'overview') {
+                await contentUi.renderHome(currentContextData, currentGitSummary)
+            }
+        }).catch((error) => {
+            console.warn('Unable to refresh Git status.', error)
+        })
         if (sessionCountdownTimer) {
             window.clearInterval(sessionCountdownTimer)
             sessionCountdownTimer = null
@@ -3379,9 +3835,6 @@ const loadContext = async () => {
             sessionCountdownTimer = window.setInterval(renderSessionTimeLeft, 1000)
             renderSessionTimeLeft()
         }
-
-        currentGitSummary = await gitUi.loadGitStatus() || currentGitSummary
-        if (currentSection === 'overview') await contentUi.renderHome(data, currentGitSummary)
 
         if (!gitRefreshTimer) {
             gitRefreshTimer = window.setInterval(async () => {
@@ -3487,9 +3940,36 @@ const init = async () => {
             else dismissTerminalResult()
         })
     })
+    activityMoreToggle?.addEventListener('click', (event) => {
+        event.stopPropagation()
+        activityMoreMenu.hidden = !activityMoreMenu.hidden
+        if (!activityMoreMenu.hidden) {
+            const bounds = activityMoreToggle.getBoundingClientRect()
+            activityMoreMenu.style.left = `${Math.round(bounds.right + 8)}px`
+            activityMoreMenu.style.top = `${Math.round(bounds.top)}px`
+        }
+        syncActivityBar()
+    })
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.activity-more-wrap') && activityMoreMenu && !activityMoreMenu.hidden) {
+            activityMoreMenu.hidden = true
+            syncActivityBar()
+        }
+    })
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && activityMoreMenu && !activityMoreMenu.hidden) {
+            activityMoreMenu.hidden = true
+            activityMoreToggle?.focus()
+            syncActivityBar()
+        }
+    })
     activityRail?.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-root]')
         if (!button) return
+        if (activityMoreMenu && activityMoreMenu.contains(button)) {
+            activityMoreMenu.hidden = true
+            syncActivityBar()
+        }
         const root = button.dataset.root
         if (root !== currentRoot && currentSection === 'config') ui.progress(false)
         dismissTerminalResult()
@@ -3514,6 +3994,7 @@ const init = async () => {
             }
             isExplorerVisible = !isExplorerVisible
             syncActivityBar()
+            applyPaneLayout()
             return
         }
         currentRoot = root
@@ -3552,11 +4033,17 @@ const init = async () => {
         }
         applyPaneLayout()
     })
+    document.querySelector('#quick-open-trigger')?.addEventListener('click', () => openQuickOpen())
     document.querySelector('#explorer-collapse')?.addEventListener('click', () => {
         isExplorerVisible = false
         syncActivityBar()
+        applyPaneLayout()
     })
     terminalToggleTab?.addEventListener('click', () => {
+        if (activityMoreMenu) {
+            activityMoreMenu.hidden = true
+            syncActivityBar()
+        }
         const terminalIsShown = isTerminalVisible && (terminalPosition !== 'middle' || isTerminalMiddleActive)
         if (terminalIsShown && terminalPosition !== 'middle' && activePaneTool !== 'terminal') {
             activePaneTool = 'terminal'
@@ -3568,6 +4055,16 @@ const init = async () => {
         setTerminalVisibility(!terminalIsShown)
     })
 
+    const savedCopilotMode = loadCopilotModeSetting()
+        .then((mode) => {
+            copilotMode = mode
+            updateCopilotModeControl()
+            return mode
+        })
+        .catch((error) => {
+            console.warn('Unable to load the saved Kito mode.', error)
+            return null
+        })
     try {
         const config = await loadConfig()
         const terminalMode = config?.data?.['ux.terminal.mode']
@@ -3599,6 +4096,11 @@ const init = async () => {
         refreshTerminalTabLabel()
     } catch (error) {
         console.error('Unable to load saved pane preferences.', error)
+    }
+    const configuredCopilotMode = await savedCopilotMode
+    if (configuredCopilotMode) {
+        copilotMode = configuredCopilotMode
+        updateCopilotModeControl()
     }
 
     const renderFragmentRoute = async (fragmentState) => {
@@ -3704,7 +4206,7 @@ const init = async () => {
             await renderDirectoryNav('', 'overview')
         }
 
-        isExplorerVisible = !['logs', 'monitor', 'copilot'].includes(section)
+        isExplorerVisible = !['logs', 'monitor', 'copilot', 'overview'].includes(section)
         syncActivityBar()
         setTerminalVisibility(isTerminalVisible, true)
     }
@@ -3778,7 +4280,7 @@ const init = async () => {
                 || (item.kind === 'new-file' && item.status === 'awaiting-approval')).length
             mainContent.innerHTML = `
                 <section class="card monit-dashboard">
-                    <header class="monit-dashboard-header"><div><p class="monit-eyebrow">REMOTE SYNC</p><h1>Monitor</h1><p class="summary">Track the active folder, scheduled runs, pending work, and conflicts.</p></div><div class="monit-dashboard-actions"><label class="monit-auto-refresh"><input type="checkbox" data-monitor-auto-refresh ${monitorAutoRefreshEnabled ? 'checked' : ''}><span class="monit-switch" aria-hidden="true"></span><span>Auto refresh</span></label><button type="button" class="btn-secondary" data-monitor-flush ${readyTaskCount ? '' : 'disabled'} ${readyTaskCount ? '' : 'aria-disabled="true"'}>${codicon('cloud-upload')} Flush queue <span class="monit-flush-count">${readyTaskCount}</span></button><a class="btn-secondary" href="#section=logs&terminal=${isTerminalVisible ? '1' : '0'}">${codicon('output')} View logs</a><button type="button" class="btn-secondary" data-monitor-refresh>${codicon('refresh')} Refresh</button></div></header>
+                    <header class="monit-dashboard-header"><div><p class="monit-eyebrow">REMOTE SYNC</p><h1>Monitor</h1><p class="summary">Track the active folder, scheduled runs, pending work, and conflicts.</p></div><div class="monit-dashboard-actions"><label class="monit-auto-refresh"><input type="checkbox" data-monitor-auto-refresh ${monitorAutoRefreshEnabled ? 'checked' : ''}><span class="monit-switch" aria-hidden="true"></span><span>Auto refresh</span></label><button type="button" class="btn-secondary" data-monitor-flush ${readyTaskCount ? '' : 'disabled'} ${readyTaskCount ? '' : 'aria-disabled="true"'}>${tablerIcon('cloud-upload')} Flush queue <span class="monit-flush-count">${readyTaskCount}</span></button><a class="btn-secondary" href="#section=logs&terminal=${isTerminalVisible ? '1' : '0'}">${tablerIcon('output')} View logs</a><button type="button" class="btn-secondary" data-monitor-refresh>${tablerIcon('refresh')} Refresh</button></div></header>
                     <section class="monit-status-panel" aria-labelledby="monit-status-title">
                         <header class="monit-section-heading"><div><p class="monit-eyebrow">SYNC STATUS</p><h2 id="monit-status-title">Schedule</h2></div><span class="monit-running-badge ${status?.active ? 'is-active' : ''}"><span aria-hidden="true"></span>${status?.active ? 'Running' : 'Not running'}</span></header>
                         <div class="monit-status-grid">

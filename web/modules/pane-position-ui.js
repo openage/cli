@@ -1,4 +1,4 @@
-import { codicon } from './codicons.js'
+import { tablerIcon } from './tabler-icons.js'
 
 const paneOptions = [
     {
@@ -50,7 +50,7 @@ export const createPanePositionControl = ({ label, position, onChange }) => {
         button.title = `Move ${label} to the ${option.label.toLowerCase()} pane`
         button.setAttribute('aria-label', `${option.label} pane`)
         button.setAttribute('aria-pressed', String(option.position === selectedPosition))
-        button.innerHTML = codicon(option.icon)
+        button.innerHTML = tablerIcon(option.icon)
         button.addEventListener('click', async () => {
             if (option.position === selectedPosition) return
             for (const item of buttons.values()) item.disabled = true
