@@ -1,6 +1,6 @@
 # OA CLI features
 
-This is the feature index for the OA CLI. Each page focuses on one feature and explains its architecture and practical use cases. For command syntax and quick-start instructions, see the [README](../README.md); for task-oriented instructions, see the [OA CLI User Manual](./user-manual.md).
+This is the feature index for the OA CLI. Each page focuses on one feature and explains its architecture and practical use cases. For command syntax and quick-start instructions, see the [README](../README.md); for task-oriented instructions, see the [OA CLI Overview](./overview.md).
 
 | Feature | Description |
 | --- | --- |

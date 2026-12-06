@@ -57,7 +57,7 @@ oa pull --help
 ```
 
 For a feature-by-feature overview and how each capability works, see [Key features and mechanisms](./docs/features-and-mechanisms.md).
-For task-oriented instructions, see the [OA CLI User Manual](./docs/user-manual.md).
+For task-oriented instructions, see the [OA CLI Overview](./docs/overview.md).
 
 ## Configuration
 

@@ -137,6 +137,8 @@ let lastTerminalResult = null
 let contentUi = null
 const expandedTreePaths = new Set()
 const initializedTreeRoots = new Set()
+const expandedHelpDocsPaths = new Set()
+let currentHelpDocPath = ''
 
 const syncActivityBar = () => {
     const labels = new Map([
@@ -145,6 +147,7 @@ const syncActivityBar = () => {
         ['specs', 'Specs Explorer'],
         ['assets', 'Assets Explorer'],
         ['copilot', 'Chat Explorer'],
+        ['help', 'Help'],
         ['preferences', 'Preferences']
     ])
     const leftToolActive = (currentSection === 'copilot' && !copilotSetupActive && copilotPosition === 'left')
@@ -159,7 +162,10 @@ const syncActivityBar = () => {
     if (pageTitle && currentRoot === 'copilot') pageTitle.textContent = 'Chats'
     document.querySelector('#preferences-appearance')?.toggleAttribute('hidden', currentRoot !== 'preferences')
     document.querySelectorAll('.activity-root[data-root]').forEach((button) => {
-        const active = button.getAttribute('data-root') === currentRoot
+        const buttonRoot = button.getAttribute('data-root')
+        const active = buttonRoot === currentRoot
+            ? !(buttonRoot === 'preferences' && currentSection === 'help')
+            : buttonRoot === 'help' && currentSection === 'help'
         button.classList.toggle('is-active', active)
         button.setAttribute('aria-pressed', String(active))
     })
@@ -3090,14 +3096,15 @@ const openOverview = async () => {
     syncFragmentState()
 }
 
-const openHelp = async () => {
+const openHelp = async (documentPath = 'overview.md') => {
     currentPath = ''
     currentSection = 'help'
-    currentRoot = 'preferences'
+    currentRoot = 'help'
+    currentHelpDocPath = documentPath
     syncActivityBar()
     refreshTopbar()
     renderHeaderBreadcrumb()
-    await contentUi.renderHelp()
+    await contentUi.renderHelp(documentPath)
     syncFragmentState()
 }
 
@@ -3682,7 +3689,7 @@ const navIcons = {
 
 const renderDirectoryNav = async (path = currentPath, section = currentSection, ensureCurrentPath = true) => {
     try {
-        currentRoot = section === 'specs' ? 'specs' : section === 'assets' ? 'assets' : (section === 'data' || section === 'pinned' ? 'data' : (['config', 'context', 'help', 'changelog'].includes(section) ? 'preferences' : 'home'))
+        currentRoot = section === 'specs' ? 'specs' : section === 'assets' ? 'assets' : (section === 'data' || section === 'pinned' ? 'data' : (['config', 'context', 'changelog'].includes(section) ? 'preferences' : section === 'help' ? 'help' : 'home'))
         syncActivityBar()
         const rootPath = getRootPathForSection(section)
         const showFolderRows = section === 'data' || section === 'specs' || section === 'assets'
@@ -3777,8 +3784,28 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
             .map((name) => `<button type="button" class="nav-link config-nav-link" data-config-section="${escapeHtml(name)}"><span class="nav-icon config-section-dot">·</span><span>${escapeHtml(name)}</span></button>`)
             .join('')
 
+        const renderHelpDocsTree = async (folderPath = '') => {
+            const query = folderPath ? `?${new URLSearchParams({ path: folderPath })}` : ''
+            const response = await fetch(`/api/docs${query}`)
+            const result = await response.json()
+            if (!response.ok || !Array.isArray(result.directories) || !Array.isArray(result.documents)) {
+                throw new Error('Documentation folder is unavailable.')
+            }
+            const folderRows = await Promise.all(result.directories.map(async (directory) => {
+                const expanded = expandedHelpDocsPaths.has(directory.path)
+                const children = expanded ? await renderHelpDocsTree(directory.path) : ''
+                return `<div class="tree-node"><div class="tree-row"><button type="button" class="tree-toggle" data-help-doc-toggle="${escapeHtml(directory.path)}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${escapeHtml(directory.name)}" aria-expanded="${expanded}">${navIcons.chevron}</button><button type="button" class="nav-link tree-folder-label" data-help-doc-toggle="${escapeHtml(directory.path)}">${expanded ? navIcons.folderOpen : navIcons.folder}<span class="dir-name">${escapeHtml(directory.name)}</span></button></div><div class="tree-children" ${expanded ? '' : 'hidden'}>${expanded ? children || '<p class="tree-empty">Empty folder</p>' : ''}</div></div>`
+            }))
+            const documentRows = result.documents.map((doc) => `<button type="button" class="nav-link tree-file-label ${currentHelpDocPath === doc.path ? 'is-active' : ''}" data-help-doc-file="${escapeHtml(doc.path)}" ${currentHelpDocPath === doc.path ? 'aria-current="page"' : ''}>${getExplorerFileIcon(doc.path.split('/').pop())}<span class="dir-name">${escapeHtml(doc.title)}</span></button>`)
+            return folderRows.concat(documentRows).join('')
+        }
+
         if (currentRoot === 'home') {
             dirList.innerHTML = '<p class="nav-hint">Workspace overview and quick-start commands.</p>'
+        } else if (currentRoot === 'help') {
+            let docsTree = ''
+            try { docsTree = await renderHelpDocsTree() } catch { docsTree = '<p class="tree-empty">Documentation is unavailable.</p>' }
+            dirList.innerHTML = `<div class="nav-group help-docs-nav"><h4>Docs Explorer</h4><button type="button" class="nav-link tree-folder-label tree-root-label is-active" data-help-doc-root>${navIcons.folderOpen}<span>docs</span></button><div class="tree-children tree-root-children">${docsTree || '<p class="tree-empty">No documentation files</p>'}</div></div>`
         } else if (currentRoot === 'preferences') {
             dirList.innerHTML = `
                             <div class="nav-group preferences-links">
@@ -3788,7 +3815,6 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
                                 <button type="button" class="nav-link ${section === 'context' ? 'is-active' : ''}" data-page="context">${navIcons.context}<span>Context</span></button>
                                 <button type="button" class="nav-link" data-page="user">${tablerIcon('account', 'nav-icon user-nav-icon')}<span>Current User</span></button>
                                 <button type="button" class="nav-link ${section === 'changelog' ? 'is-active' : ''}" data-page="changelog">${navIcons.specs}<span>Changelog</span></button>
-                                <button type="button" class="nav-link ${section === 'help' ? 'is-active' : ''}" data-page="help">${navIcons.help}<span>Help</span></button>
                             </div>
                         `
         } else {
@@ -3810,6 +3836,26 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
         }
 
         dirList.onclick = async (event) => {
+            const helpDocToggle = event.target.closest('[data-help-doc-toggle]')
+            if (helpDocToggle) {
+                const docsPath = helpDocToggle.dataset.helpDocToggle
+                if (expandedHelpDocsPaths.has(docsPath)) expandedHelpDocsPaths.delete(docsPath)
+                else expandedHelpDocsPaths.add(docsPath)
+                await renderDirectoryNav('', 'help')
+                return
+            }
+            if (event.target.closest('[data-help-doc-root]')) {
+                await openHelp()
+                await renderDirectoryNav('', 'help')
+                return
+            }
+            const helpDocFile = event.target.closest('[data-help-doc-file]')
+            if (helpDocFile) {
+                currentHelpDocPath = helpDocFile.dataset.helpDocFile
+                await openHelp(currentHelpDocPath)
+                await renderDirectoryNav('', 'help')
+                return
+            }
             const pageTarget = event.target.closest('[data-page]')
             if (pageTarget) {
                 const page = pageTarget.dataset.page
@@ -4220,6 +4266,9 @@ const init = async () => {
             syncActivityBar()
             syncFragmentState()
             await renderMonitorDashboard()
+        } else if (root === 'help') {
+            await openHelp()
+            await renderDirectoryNav('', 'help')
         } else if (root === 'data' || root === 'specs' || root === 'assets') {
             const rootPath = getRootPathForSection(root)
             await openDirectory(rootPath, root)
@@ -4402,7 +4451,7 @@ const init = async () => {
             await openContext()
             await renderDirectoryNav('', 'context')
         } else if (section === 'help') {
-            currentRoot = 'home'
+            currentRoot = 'help'
             await openHelp()
             await renderDirectoryNav('', 'help')
         } else if (section === 'changelog') {

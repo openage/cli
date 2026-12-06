@@ -32,6 +32,8 @@ Spec files use a syntax-highlighted editable JSON view, with save, validate, and
 
 The Changelog view groups releases by month and displays each version's explicit release type and summary.
 
+The Help view lists Markdown guides and subfolders from the project's `docs/` folder. Select a folder or breadcrumb to navigate the documentation tree; select a guide to render its Markdown as HTML in the docs view. Relative links to other Markdown guides open them in the same view.
+
 - Browse local content and spec files without switching to a terminal.
 - Browse assets, preview supported images, edit text files, and review or commit a changed file from the workspace `assets/` directory.
 - Keep several files and folders open in tabs while preserving quick access to tab actions; file tabs show the filename and containing folder on separate rows.

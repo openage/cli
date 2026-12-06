@@ -1,48 +1,44 @@
-<section class="hero help-hero">
+<div class="section-header help-header">
     <div>
-        <h1>Help & Documentation</h1>
-        <div class="tag">Guide</div>
+        <h2>Help & Documentation</h2>
+        <p class="summary">Learn how to use OA CLI via the Web interface and the Command Line.</p>
     </div>
-    <p class="summary">Learn how to use OA CLI via the Web interface and the Command Line.</p>
-</section>
+</div>
 
 <div class="help-grid">
     <section class="card help-card">
         <h3><i class="ui-icon ti ti-window-maximize" aria-hidden="true"></i> Web Interface Usage</h3>
         <ul class="content-list help-list">
-            <li><strong>Explorers and tabs:</strong> The activity rail keeps Home, Data Explorer ($content), Specs Explorer ($specs), Assets Explorer, and Chat on the main row. Open <strong>More</strong> for Monitor, Logs, Terminal, and Source Control; Preferences and the current user stay at the bottom. Opening an item reuses the current tab; pin a tab to keep it open, use <code>+</code> for a new tab, or open the tab-list menu to find items when the bar is crowded. File tabs show the filename above its containing folder, and the full path remains available on hover. The toolbar keeps context-sensitive actions aligned on the selected item's row.</li>
-            <li><strong>Button hints and keyboard shortcuts:</strong> Hover over a button for its function and, where available, its shortcut. Use <code>Ctrl/Cmd+S</code> to save the open file, <code>Ctrl/Cmd+Enter</code> to send a Copilot message or run a focused Terminal command, <code>Ctrl/Cmd+L</code> to clear focused Terminal output, and <code>Alt+Up</code>/<code>Alt+Down</code> to navigate differences in the comparison viewer.</li>
-            <li><strong>Quick Open:</strong> Press <code>Ctrl+P</code> (Mac: <code>Cmd+P</code>) or choose Quick Open from the explorer heading to open the Quick Open box for fast file navigation. Typing a filename fuzzy-searches project files. Prefix the query with <code>&gt;</code> for Command Palette mode, <code>:</code> to go to a line number, <code>@</code> to go to a symbol in the current file, or <code>#</code> to search symbols across the workspace.</li>
-            <li><strong>Assets:</strong> Browse the workspace's <code>assets/</code> directory. SVG, PNG, JPEG, WebP, and ICO files render in an image preview, with an option to open the served asset in a new tab. Text files use the standard editor and show save feedback; changed files include a Git diff and commit action in the <strong>Uncommitted Changes</strong> context tab.</li>
-            <li><strong>File Comparison:</strong> Open a mapped JSON file and choose Local, Remote, or Compare from the file context bar; Local is the default. Compare supports side-by-side or unified layout, change navigation, whitespace filtering, and applying remote lines or hunks locally. The file context panel is always docked in the full-height right pane; right-pane tabs are hidden while it is open. Resize the pane with its divider. View mode and right-pane width are saved in UX settings. Pull replaces the full local file; push publishes the full local file.</li>
-            <li><strong>Specs:</strong> Edit a spec in the syntax-highlighted JSON editor, save it, and run Test from the toolbar. The Last run panel shows formatted validation results for that spec. Spec folders summarize passing, failed, and not-started specs and can run the folder tests.</li>
-            <li><strong>Folder Comparison:</strong> Folder <code>index.json</code> metadata maps a service and collection; nested folders inherit that mapping and add path query values. Folder contents show local and remote presence. A folder's right-side context panel provides Remote metadata and Copilot Chat tabs where available; use the folder toolbar's sidebar control to hide or restore the panel.</li>
-            <li><strong>Metadata and Git:</strong> Click files to view remote metadata, schemas, and Git status. Git status remains separate from remote comparison status.</li>
-            <li><strong>Terminal:</strong> Use the pane icons to place Terminal on the Left, Middle, Right, or Bottom. Left replaces Explorer content while preserving the activity rail; Middle replaces the main view while Terminal is open. Right-docked command results also appear in the main pane. If Copilot and Terminal share a Left, Right, or Bottom pane, use its tabs to switch tools; right-pane tabs are hidden while a file context panel is open there. Clicking Edit or Pull/Push in the UI pre-fills the terminal.</li>
-            <li><strong>Live Config:</strong> Manage your <code>settings.json</code> directly in the Config section with support for encrypted values.</li>
-            <li><strong>Copilot:</strong> Select a file or folder in Data, Specs, or Assets before opening Copilot to get workspace context. Its Chat tab opens by default with the selected item shown as an attachment at the top; choosing a suggested prompt fills the composer but does not send it. Folder views include a <strong>Skills</strong> tab where you can save a skill name, description, and instructions to folder metadata. Nested folders inherit parent skills; a child skill with the same name overrides its parent. Type <code>/</code> at the beginning of a chat message to search and insert a skill, then add your request. The sidebar composer starts four lines tall and has a single action row with a <strong>+</strong> attachment menu, Skills picker, Plan/Execute dropdown, and up-arrow Send button. The attachment menu lets you paste or drop screenshots/files, upload from your computer, select supported workspace files, or add an HTTP(S) link. Screenshots are compressed to JPEG and shown as previews; web links are sent as URL references and page contents are not downloaded. Up to five attachments can be sent per message (100 KB each, 250 KB total); screenshot prompts require an image-capable endpoint. User prompts appear left-aligned beside an avatar with the current workspace user's initials, without role or name headings; a vertical prompt rail helps navigate prompts. Attached web links and links in chat open in a new tab; workspace paths in chat open their file view. After Copilot changes a local file, the review tray above the input offers <strong>Keep</strong> or <strong>Undo</strong>; Undo checks that the file has not changed since Copilot's write and does not reverse remote pushes or Git commits. Copilot can inspect workspace files, validate JSON, run tests or mapped sync scripts, sync resources, or review Git changes. Choose Left, Middle, Right, or Bottom with the pane icons; side and bottom positions keep the conversation in the main pane and dock the composer. Left replaces Explorer content while retaining the activity rail. Saved chats restore the active conversation and file context in the same browser profile; use the chat selector to resume another conversation, <strong>New chat</strong> to start fresh without inherited file context, or <strong>Clear</strong> to empty the active conversation and clear its file context and pending attachments. Chat history is scoped to the current workspace and is not synchronized to other devices. Use AI settings or follow the setup prompt after an authentication error to save endpoint details and an encrypted token. Actions run automatically and are limited to supported workspace tools. Chat, attached file contents, screenshots, and skill instructions are sent to the configured endpoint.</li>
-            <li><strong>Workspace Sync:</strong> The status bar at the bottom shows your current Git branch and pending changes across the workspace.</li>
-            <li><strong>Icons and selection:</strong> Navigation, file, pane, and chat controls use locally bundled Tabler outline icons. Tabler is open source and its license is included with the web assets. Selected files and folders use the same subtle accent highlight in the Data, Assets, and Specs explorers.</li>
+            <li><strong>Navigation and tabs:</strong> The activity bar opens Home, Data, Specs, Assets, Chat, and Help with its Docs Explorer. Data uses <code>$content</code> (the workspace <code>data/</code> folder); Specs uses <code>$specs</code>; Assets browses <code>assets/</code>; Docs Explorer browses the project's <code>docs/</code> folder and renders Markdown guides in Help. Open <strong>More</strong> for Monitor, Logs, Terminal, and Source Control; Preferences contains Configuration, Context, Current User, and Changelog. Opening an item reuses the current tab. Pin tabs to keep them open, use <strong>+</strong> for a new tab, or use the tab list to find open items. Hover file tabs to see their full paths.</li>
+            <li><strong>Workspace documentation:</strong> The documentation browser below this guide shows the project's <code>docs/</code> folder. Open a folder or use its breadcrumbs to navigate; select <strong>Read guide</strong> to render a Markdown file in the Help view. Links between guides stay in the same view.</li>
+            <li><strong>Quick Open and shortcuts:</strong> Press <code>Ctrl/Cmd+P</code> or select the search button beside the explorer heading. Search filenames, or prefix a query with <code>&gt;</code> for commands, <code>:</code> for a line number, <code>@</code> for symbols in the open file, or <code>#</code> for symbols across the workspace. Hover controls for shortcut hints. <code>Ctrl/Cmd+S</code> saves, <code>Ctrl/Cmd+Enter</code> sends a Copilot message, and <code>Alt+Up</code>/<code>Alt+Down</code> navigates comparison changes.</li>
+            <li><strong>Files, specs, and assets:</strong> Edit JSON and text files in the workspace. Specs can be saved, validated, and tested; spec folders summarize results and can run their tests. Supported asset images (SVG, PNG, JPEG, WebP, and ICO) have previews. Changed files expose their Git diff and available actions in the context panel.</li>
+            <li><strong>Compare and sync:</strong> For a mapped JSON file, choose Local, Remote, or Compare. Compare supports side-by-side or unified views, whitespace filtering, change navigation, and applying remote lines or hunks locally. Pull replaces the complete local file; push sends the complete local file. The file context panel stays docked on the right and can be resized. Folder context panels can be hidden or restored from the folder toolbar.</li>
+            <li><strong>Folder mappings:</strong> A folder's <code>index.json</code> metadata maps it to a remote service and collection. Nested folders inherit the mapping and add path query values. Folder listings show local and remote presence; the context panel provides remote metadata and Copilot Chat where available.</li>
+            <li><strong>Configuration and Git:</strong> Configuration manages settings stored under <code>.oa/settings/</code>; sensitive values can be encrypted when saved. Source Control is available from <strong>More</strong>, and the status bar shows the current Git branch and workspace changes.</li>
+            <li><strong>Terminal and panes:</strong> Use the pane controls to place Terminal or Chat Left, Middle, Right, or Bottom. Left replaces Explorer content; Middle uses the main view; side and bottom placements dock the composer. UI actions such as Edit and Pull/Push can prefill Terminal commands.</li>
+            <li><strong>Copilot:</strong> Open Chat from the activity bar. Select a file or folder first to include it as context; suggested prompts fill the composer but do not send. Use Plan for read-only inspection. Choosing Execute authorizes supported actions for that request without another confirmation. Execute may change local files, so review the <strong>Keep</strong>/<strong>Undo</strong> tray; it cannot undo remote pushes or Git commits. The <strong>+</strong> menu adds workspace files, local files, screenshots, or web links. Up to five attachments are allowed (100 KB per item, 250 KB total); screenshot prompts require an image-capable endpoint. Folder skills are available from the Skills picker by typing <code>/</code>. Saved chats stay in this browser profile. Chat prompts, attached content, screenshots, and skill instructions are sent to the configured endpoint.</li>
+            <li><strong>Monitor and logs:</strong> Use Monitor to review conflicts and queued new files. Open <strong>More → Logs</strong> to search monitor logs. The Git status bar is separate from remote sync status.</li>
+            <li><strong>Icons:</strong> Navigation and controls use bundled Tabler icons; file types have matching explorer icons. The icon licenses are included with the web assets.</li>
         </ul>
     </section>
 
     <section class="card help-card">
         <h3><i class="ui-icon ti ti-terminal-2" aria-hidden="true"></i> CLI Usage</h3>
         <ul class="content-list help-list">
-            <li><code>oa pull [path]</code>: Fetch data from remote services to your local workspace.</li>
-            <li><code>oa push [path]</code>: Send local modifications back to the remote service.</li>
-            <li><code>oa monit &lt;folder&gt;</code>: Poll a required folder for local and remote JSON changes. Safe remote-only changes are pulled; schema-valid local-only changes are queued and pushed as whole files. Conflicts are saved in file metadata and linked to the web conflict list. New local files always require explicit approval with <code>--approve &lt;file&gt;</code>.</li>
-            <li><code>oa test [path]</code>: Run JSON-based test specifications with full request/response validation.</li>
-            <li><code>oa init</code>: Bootstrap a new project structure, initialize Git, and provision remote application settings.</li>
-            <li><code>oa validate [path]</code>: Verify JSON files against their schemas (Draft 2020-12) using <code>.oa/schemas/&lt;service&gt;.&lt;collection&gt;.schema.json</code> and supporting <code>$ref</code>.</li>
-            <li><code>oa config [key] [value]</code>: View or update CLI settings (e.g., <code>oa config logger.level debug</code>).</li>
-            <li><code>oa copilot [message]</code>: Start an interactive Copilot chat or send one request, for example <code>oa copilot "Validate data/system/navs/home.json"</code>.</li>
-            <li><code>oa remote [file] [url]</code>: Map a local file to a remote resource URL for easy syncing.</li>
-            <li><code>oa serve</code>: Start this interactive web documentation server locally.</li>
-            <li>Monitor cadence is configured in minutes with <code>oa config monit.pullIntervalMinutes 5</code> and <code>oa config monit.pushIntervalMinutes 5</code>. Both default to five minutes. Run <code>oa serve</code> to open conflict links in the web UI.</li>
+            <li><code>oa pull &lt;path&gt;</code> and <code>oa push &lt;path&gt;</code>: Fetch or publish mapped files and folders. Push sends the complete local file.</li>
+            <li><code>oa monit &lt;folder&gt;</code>: Monitor mapped JSON files for local and remote changes. Remote-only changes are pulled; valid local-only changes are queued; conflicts require review. New files require explicit approval with <code>--approve &lt;file&gt;</code>.</li>
+            <li><code>oa test &lt;path&gt;</code>: Run API test specifications or Playwright page tests from a spec file or folder.</li>
+            <li><code>oa validate --file &lt;path&gt;</code>: Validate a JSON file against its resolved endpoint schema.</li>
+            <li><code>oa remote &lt;file&gt; [url]</code>: Show or set a file's remote resource mapping.</li>
+            <li><code>oa config [key] [value]</code>: Read or update settings (for example, <code>oa config logger.level debug</code>). Add <code>--encrypt</code> when saving a sensitive value.</li>
+            <li><code>oa copilot [message]</code>: Start an interactive chat or send one prompt. Use <code>--mode plan</code> or <code>--mode execute</code> for a one-shot request.</li>
+            <li><code>oa init</code>: Set up a project workspace and optionally provision remote application settings.</li>
+            <li><code>oa serve</code>: Start the local web workspace. Use <code>oa &lt;command&gt; --help</code> for command options.</li>
+            <li>Monitor polling uses <code>monit.pullIntervalMinutes</code> and <code>monit.pushIntervalMinutes</code>, both five minutes by default. Run <code>oa serve</code> to use links into the web conflict view.</li>
         </ul>
         <div class="example-box">
-            <p><strong>Monitor behavior:</strong> The first scan runs immediately. If a file has no saved baseline, the monitor pulls the complete remote file and saves it as the baseline. Remote-only changes also pull the full JSON file; local-only changes are schema-validated and queued for full-file push; divergent edits after a baseline exists create unresolved metadata conflicts. New files are held for explicit approval and are never auto-pushed. Click <strong>Monitor Logs</strong> in the activity toolbar to search logs by date, file, operation, error type, or message. Daily JSON-lines logs are flat files directly under <code>.logs</code>, with path components joined by <code>__</code>. The monitor checks for local edits before writes and never locks a file. Missing endpoint schemas block pushes. The remote transport currently has no conditional-write support, so a remote update can still race the final check.</p>
+            <p><strong>Monitor behavior:</strong> The first scan runs immediately. If a file has no saved baseline, the monitor pulls the complete remote file and saves it as the baseline. Remote-only changes also pull the full JSON file; local-only changes are schema-validated and queued for full-file push; divergent edits after a baseline exists create unresolved metadata conflicts. New files require explicit approval and are never auto-pushed. Choose <strong>More → Logs</strong> to search by date, file, operation, error type, or message. Daily JSON-lines logs are flat files under <code>.logs</code>, with path components joined by <code>__</code>. The monitor checks for local edits before writes and never locks a file. Missing endpoint schemas block pushes. The remote transport currently has no conditional-write support, so a remote update can still race the final check.</p>
             <p><strong>Approve one new file:</strong></p>
             <code>oa monit data/system/applications --approve data/system/applications/test.json</code>
         </div>
@@ -50,7 +46,7 @@
             <p><strong>Project Lifecycle:</strong></p>
             <code>oa init</code>
             <p><strong>Validation:</strong></p>
-            <code>oa validate ./data/system/applications/console.json</code>
+            <code>oa validate --file ./data/system/applications/console.json</code>
             <p class="summary">Pro tip: Use <code>--help</code> with any command for detailed options.</p>
         </div>
         <div class="example-box">
@@ -67,7 +63,7 @@
         <div class="concept-grid">
             <div class="concept-item">
                 <h4>Project Bootstrap</h4>
-                <p><code>oa init</code> sets up your directory structure, secret keys, and Git state. It also offers to provision your application on the remote server interactively.</p>
+                <p><code>oa init</code> sets up the workspace structure, creates its encryption key, initializes Git if needed, and can guide you through provisioning remote application settings.</p>
             </div>
             <div class="concept-item">
                 <h4>Endpoint Schema Resolution</h4>
@@ -75,7 +71,7 @@
             </div>
             <div class="concept-item">
                 <h4>$prefixes</h4>
-                <p>Use <code>$content</code>, <code>$specs</code>, and <code>$oa</code> to refer to standard workspace locations (like <code>.data</code> and <code>.oa</code>) reliably.</p>
+                <p>Use <code>$content</code>, <code>$specs</code>, <code>$data</code>, <code>$scripts</code>, and <code>$oa</code> to refer to workspace folders such as <code>data/</code>, <code>specs/</code>, <code>.data/</code>, <code>scripts/</code>, and <code>.oa/</code>.</p>
             </div>
         </div>
     </section>
