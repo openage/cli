@@ -76,7 +76,7 @@ const renderDocumentationMarkdown = (markdown, documentPath) => {
     let paragraph = []
     let list = null
     let code = null
-    let headingIds = new Set()
+    const headingIdCounts = new Map()
     const flushParagraph = () => {
         if (paragraph.length) blocks.push(`<p>${paragraph.map(renderInline).join('<br>')}</p>`)
         paragraph = []
@@ -116,11 +116,10 @@ const renderDocumentationMarkdown = (markdown, documentPath) => {
             flushParagraph()
             flushList()
             const label = heading[2].replace(/[`*_~]/g, '').trim()
-            let slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section'
-            const baseSlug = slug
-            let suffix = 2
-            while (headingIds.has(slug)) slug = `${baseSlug}-${suffix++}`
-            headingIds.add(slug)
+            const baseSlug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section'
+            const occurrence = (headingIdCounts.get(baseSlug) || 0) + 1
+            headingIdCounts.set(baseSlug, occurrence)
+            const slug = occurrence === 1 ? baseSlug : `${baseSlug}-${occurrence}`
             const level = Number(heading[1].length)
             blocks.push(`<h${level} id="${slug}">${renderInline(heading[2])}</h${level}>`)
             continue
@@ -2214,80 +2213,6 @@ export const createContentUi = ({ mainContent, cardCommands, commandIcons, onUse
             return
         }
         mainContent.innerHTML = await renderSectionTemplate('help')
-        const docsSection = document.createElement('section')
-        docsSection.className = 'docs-index'
-        docsSection.innerHTML = '<header><h2>Workspace documentation</h2><p class="summary">Guides and feature references from this project’s <code>docs/</code> folder.</p></header><nav class="docs-index-navigation" aria-label="Documentation folder path"></nav><div class="docs-index-grid" aria-live="polite"><p class="summary">Loading workspace docs…</p></div>'
-        mainContent.querySelector('.help-grid')?.append(docsSection)
-        const docsGrid = docsSection.querySelector('.docs-index-grid')
-        const docsNavigation = docsSection.querySelector('.docs-index-navigation')
-        let docsRequestVersion = 0
-        const renderDocsBreadcrumbs = (folderPath = '', documentName = '') => {
-            const segments = folderPath ? folderPath.split('/') : []
-            docsNavigation.innerHTML = [
-                '<button type="button" class="docs-index-crumb" data-docs-path="">docs</button>',
-                ...segments.map((segment, index) => {
-                    const segmentPath = segments.slice(0, index + 1).join('/')
-                    return `<span aria-hidden="true">/</span><button type="button" class="docs-index-crumb" data-docs-path="${escapeHtml(segmentPath)}">${escapeHtml(segment)}</button>`
-                }),
-                ...(documentName ? [`<span aria-hidden="true">/</span><span class="docs-index-current" aria-current="page">${escapeHtml(documentName)}</span>`] : [])
-            ].join('')
-        }
-        const renderDocsFolder = async (folderPath = '') => {
-            const requestVersion = ++docsRequestVersion
-            const normalizedPath = String(folderPath || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
-            docsGrid.innerHTML = '<p class="summary">Loading folder…</p>'
-            try {
-                const query = normalizedPath ? `?${new URLSearchParams({ path: normalizedPath })}` : ''
-                const response = await fetch(`/api/docs${query}`)
-                const result = await response.json()
-                if (!response.ok || !Array.isArray(result.directories) || !Array.isArray(result.documents)) throw new Error('Documentation folder is unavailable.')
-                if (requestVersion !== docsRequestVersion) return
-
-                renderDocsBreadcrumbs(normalizedPath)
-                const folders = result.directories.map((directory) => `<article class="docs-index-item docs-index-folder"><h3>${escapeHtml(directory.name)}</h3><p>Folder</p><button type="button" class="docs-index-open-folder" data-docs-path="${escapeHtml(directory.path)}">Open folder</button></article>`)
-                const documents = result.documents.map((doc) => `<article class="docs-index-item"><h3>${escapeHtml(doc.title)}</h3><p>${escapeHtml(doc.excerpt || 'Open this guide for details.')}</p><button type="button" class="docs-index-open-document" data-docs-file="${escapeHtml(doc.path)}">Read guide</button><span class="docs-index-document-path">${escapeHtml(doc.path)}</span></article>`)
-                docsGrid.innerHTML = folders.concat(documents).join('') || '<p class="summary">This folder contains no subfolders or Markdown guides.</p>'
-            } catch (error) {
-                if (requestVersion !== docsRequestVersion) return
-                docsNavigation.innerHTML = ''
-                docsGrid.innerHTML = '<p class="summary">Documentation folder is temporarily unavailable.</p>'
-            }
-        }
-        const renderDocsDocument = async (documentPath = '') => {
-            const normalizedPath = String(documentPath || '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '')
-            if (!normalizedPath) return
-            const requestVersion = ++docsRequestVersion
-            const parentPath = normalizedPath.includes('/') ? normalizedPath.slice(0, normalizedPath.lastIndexOf('/')) : ''
-            const documentName = normalizedPath.split('/').pop()
-            docsGrid.innerHTML = '<p class="summary">Loading guide…</p>'
-            renderDocsBreadcrumbs(parentPath, documentName)
-            try {
-                const response = await fetch(`/api/docs?${new URLSearchParams({ path: normalizedPath })}`)
-                const markdown = await response.text()
-                if (!response.ok) throw new Error('Documentation guide is unavailable.')
-                if (requestVersion !== docsRequestVersion) return
-                docsGrid.innerHTML = `<article class="docs-index-document"><div class="docs-index-document-toolbar"><button type="button" class="docs-index-back" data-docs-path="${escapeHtml(parentPath)}">← Back to ${escapeHtml(parentPath.split('/').pop() || 'docs')}</button><span>${escapeHtml(normalizedPath)}</span></div><div class="docs-markdown">${renderDocumentationMarkdown(markdown, normalizedPath)}</div></article>`
-            } catch (error) {
-                if (requestVersion !== docsRequestVersion) return
-                docsGrid.innerHTML = '<p class="summary">This guide could not be loaded.</p>'
-            }
-        }
-        docsSection.addEventListener('click', (event) => {
-            const documentButton = event.target.closest('[data-docs-file]')
-            if (documentButton) {
-                if (documentButton.tagName === 'A') event.preventDefault()
-                renderDocsDocument(documentButton.dataset.docsFile || '')
-                return
-            }
-            const navigationButton = event.target.closest('[data-docs-path]')
-            if (navigationButton) renderDocsFolder(navigationButton.dataset.docsPath || '')
-        })
-        try {
-            await renderDocsFolder()
-            if (documentPath) await renderDocsDocument(documentPath)
-        } catch (error) {
-            docsGrid.innerHTML = '<p class="summary">Documentation folder is temporarily unavailable.</p>'
-        }
         mainContent.onclick = null
     }
 

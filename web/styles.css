@@ -9144,23 +9144,9 @@ body {
 .docs-index > header { margin-bottom: 0.8rem; }
 .docs-index > header h2 { margin: 0 0 0.25rem; }
 .docs-index > header .summary { margin: 0; }
-.docs-index-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.8rem 0; color: var(--text-muted); font-size: 0.78rem; }
-.docs-index-crumb { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; }
-.docs-index-crumb:hover { text-decoration: underline; }
-.docs-index-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0.65rem; }
-.docs-index-item { min-width: 0; padding: 0.85rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.docs-index-item h3 { margin: 0 0 0.35rem; font-size: 0.9rem; }
-.docs-index-item p { margin: 0 0 0.5rem; color: var(--text-muted); font-size: 0.78rem; line-height: 1.5; }
-.docs-index-item a { color: var(--primary); font-size: 0.72rem; overflow-wrap: anywhere; }
-.docs-index-open-folder { padding: 0.28rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text); font: inherit; font-size: 0.72rem; cursor: pointer; }
-.docs-index-open-folder:hover { border-color: var(--primary); color: var(--primary); }
-.docs-index-open-document { padding: 0.28rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--primary); font: inherit; font-size: 0.72rem; cursor: pointer; }
-.docs-index-open-document:hover, .docs-index-back:hover { border-color: var(--primary); }
-.docs-index-document-path { display: block; margin-top: 0.45rem; color: var(--text-subtle); font-size: 0.68rem; overflow-wrap: anywhere; }
-.docs-index-document { grid-column: 1 / -1; min-width: 0; }
 .docs-index-document-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; margin-bottom: 0.8rem; color: var(--text-muted); font-size: 0.74rem; }
 .docs-index-back { padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text); font: inherit; cursor: pointer; }
-.docs-index-current { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.docs-index-back:hover { border-color: var(--primary); }
 .docs-markdown { min-width: 0; color: var(--text); font-size: 0.84rem; line-height: 1.65; overflow-wrap: anywhere; }
 .docs-markdown > :first-child { margin-top: 0; }
 .docs-markdown h1, .docs-markdown h2, .docs-markdown h3, .docs-markdown h4, .docs-markdown h5, .docs-markdown h6 { margin: 1.35rem 0 0.55rem; color: var(--text); line-height: 1.3; }

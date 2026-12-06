@@ -138,6 +138,7 @@ let contentUi = null
 const expandedTreePaths = new Set()
 const initializedTreeRoots = new Set()
 const expandedHelpDocsPaths = new Set()
+const helpDocsEntriesCache = new Map()
 let currentHelpDocPath = ''
 
 const syncActivityBar = () => {
@@ -3785,11 +3786,15 @@ const renderDirectoryNav = async (path = currentPath, section = currentSection, 
             .join('')
 
         const renderHelpDocsTree = async (folderPath = '') => {
-            const query = folderPath ? `?${new URLSearchParams({ path: folderPath })}` : ''
-            const response = await fetch(`/api/docs${query}`)
-            const result = await response.json()
-            if (!response.ok || !Array.isArray(result.directories) || !Array.isArray(result.documents)) {
-                throw new Error('Documentation folder is unavailable.')
+            let result = helpDocsEntriesCache.get(folderPath)
+            if (!result) {
+                const query = folderPath ? `?${new URLSearchParams({ path: folderPath })}` : ''
+                const response = await fetch(`/api/docs${query}`)
+                result = await response.json()
+                if (!response.ok || !Array.isArray(result.directories) || !Array.isArray(result.documents)) {
+                    throw new Error('Documentation folder is unavailable.')
+                }
+                helpDocsEntriesCache.set(folderPath, result)
             }
             const folderRows = await Promise.all(result.directories.map(async (directory) => {
                 const expanded = expandedHelpDocsPaths.has(directory.path)

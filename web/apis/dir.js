@@ -22,12 +22,7 @@ export const handleDirApi = ({
     const subPath = query.get('path') || ''
     const target = resolveApiDirectoryTarget(configFolder, subPath)
 
-    const folderStatusFromMap = (statusMap, normalizedPath) => {
-        if (!normalizedPath) return 'clean'
-        const prefix = `${normalizedPath}/`
-        const statuses = Array.from(statusMap.entries())
-            .filter(([candidate]) => candidate === normalizedPath || candidate.startsWith(prefix))
-            .map(([, status]) => status)
+    const folderStatusFromMap = (statuses) => {
         if (!statuses.length) return 'clean'
         if (statuses.includes('staged+modified')) return 'staged+modified'
         const hasModified = statuses.includes('modified')
@@ -46,7 +41,16 @@ export const handleDirApi = ({
         }
 
         const statusMap = await getGitStatusMap(configFolder)
-        const result = entries.map((entry) => {
+        const folderStatuses = new Map()
+        for (const [candidate, status] of statusMap) {
+            const segments = candidate.split('/')
+            for (let i = 1; i < segments.length; i += 1) {
+                const folder = segments.slice(0, i).join('/')
+                if (!folderStatuses.has(folder)) folderStatuses.set(folder, [])
+                folderStatuses.get(folder).push(status)
+            }
+        }
+        const result = await Promise.all(entries.map(async (entry) => {
             const entryType = entry.isDirectory() ? 'directory' : 'file'
             const relPath = subPath ? `${subPath}/${entry.name}` : entry.name
             const normalizedPath = toPosix(relPath)
@@ -54,7 +58,7 @@ export const handleDirApi = ({
             let modifiedAt = null
             let sizeBytes = null
             try {
-                const stat = fs.statSync(absolutePath)
+                const stat = await fs.promises.stat(absolutePath)
                 modifiedAt = stat.mtime.toISOString()
                 sizeBytes = stat.size
             } catch { /* listing remains useful if stat fails */ }
@@ -68,11 +72,11 @@ export const handleDirApi = ({
                 mimeType: entryType === 'directory' ? 'inode/directory' : getMimeTypeForPath(entry.name),
                 modifiedAt,
                 gitStatus: entryType === 'directory'
-                    ? folderStatusFromMap(statusMap, normalizedPath)
+                    ? folderStatusFromMap(folderStatuses.get(normalizedPath) || [])
                     : (statusMap.get(normalizedPath) || 'clean'),
                 cwdRelativePath: toRelativePosix(file.path('$cwd'), absolutePath)
             }
-        })
+        }))
         sendJson(res, 200, result)
     })
 
