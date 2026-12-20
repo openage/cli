@@ -7,6 +7,22 @@ Release types follow semantic versioning: **Major** for incompatible changes, **
 
 ## December 2026
 
+### [2.9.0] - 2026-12-19
+
+**Release type:** Minor
+
+**Summary:** Added documentation browsing and composed application navigation to the local web workspace.
+
+### Added
+
+- Added the Help section and documentation explorer for browsing and rendering workspace guides.
+- Added application JSON composition from page navigation definitions, including parent-child hierarchy assembly.
+
+### Changed
+
+- Preserved application-level `meta` as authored and omitted page-level navigation `meta` from served responses.
+- Improved documentation loading, rendering, and navigation in the local web workspace.
+
 ### [2.8.0] - 2026-12-05
 
 **Release type:** Minor
